@@ -8,6 +8,7 @@ use App\Models\LmsSyncLogModel;
 use App\Models\PembinaanModel;
 use App\Models\RombelSiswaModel;
 use App\Models\SiswaModel;
+use App\Models\TahunAjaranModel;
 use Config\LmsSync;
 
 /**
@@ -370,6 +371,36 @@ class LmsSyncService
         $siswaModel  = new SiswaModel();
         $rombelModel = new RombelSiswaModel();
 
+        // 0. Sinkronkan Tahun Ajaran & Semester Aktif dari LMS (jika tabel tahun_ajaran tersedia)
+        $activeTaId = null;
+        $taSyncedLabel = null;
+        $academicYear = trim((string) ($body['academic_year'] ?? ''));
+        $activeSemRaw = strtoupper(trim((string) ($body['active_semester'] ?? '')));
+        if ($academicYear !== '') {
+            try {
+                $taModel = new TahunAjaranModel();
+                $semLabel = ($activeSemRaw === 'GENAP') ? 'Genap' : 'Ganjil';
+                $existingTa = $taModel->where('kode_ta', $academicYear)
+                    ->where('semester', $semLabel)
+                    ->first();
+                if ($existingTa) {
+                    $activeTaId = (int) $existingTa['id'];
+                } else {
+                    $activeTaId = (int) $taModel->insert([
+                        'kode_ta'   => $academicYear,
+                        'semester'  => $semLabel,
+                        'is_active' => 0,
+                    ]);
+                }
+                if ($activeTaId > 0) {
+                    $taModel->setActive($activeTaId);
+                    $taSyncedLabel = "{$academicYear} ({$semLabel})";
+                }
+            } catch (\Throwable $e) {
+                // Jangan gagalkan pull master jika tabel tahun_ajaran belum ada
+            }
+        }
+
         // 1. Upsert Guru (LMS id_guru -> lokal guru.id)
         $guruIdMap = [];
         $guruUpserted = 0;
@@ -525,7 +556,7 @@ class LmsSyncService
                 $activeLocalSiswaIds[] = $localSiswaId;
             }
             try {
-                $rombelModel->syncSiswaRombel($localSiswaId, $localKelasId, null, $isAktifLms ? 'Aktif' : 'Nonaktif');
+                $rombelModel->syncSiswaRombel($localSiswaId, $localKelasId, $activeTaId, $isAktifLms ? 'Aktif' : 'Nonaktif');
             } catch (\Throwable $e) {
                 // Jangan gagalkan pull master jika tabel rombel_siswa belum ada di cabang tsb
             }
@@ -536,7 +567,8 @@ class LmsSyncService
         // Hanya siswa dengan status_siswa non-aktif eksplisit dari LMS yang diubah menjadi Nonaktif.
         $nonactivatedCount = 0;
 
-        $summaryMsg = "Master LMS ({$remoteBranch}) berhasil disinkronkan: {$guruUpserted} guru, {$kelasUpserted} kelas, {$siswaUpserted} siswa aktif (upsert), {$nonactivatedCount} siswa diubah Nonaktif.";
+        $taInfo = $taSyncedLabel ? " | TA aktif: {$taSyncedLabel}" : '';
+        $summaryMsg = "Master LMS ({$remoteBranch}{$taInfo}) berhasil disinkronkan: {$guruUpserted} guru, {$kelasUpserted} kelas, {$siswaUpserted} siswa aktif (upsert), {$nonactivatedCount} siswa diubah Nonaktif.";
 
         $this->logModel->insert([
             'tanggal'          => date('Y-m-d'),
