@@ -119,9 +119,14 @@ class AdminController extends BaseController
         }
 
         $data = [
-            'nip'       => !empty($nip) ? $nip : null,
-            'nama_guru' => $this->request->getPost('nama_guru'),
-            'no_hp'     => $this->request->getPost('no_hp'),
+            'nip'                => !empty($nip) ? $nip : null,
+            'nuptk'              => trim((string)$this->request->getPost('nuptk')) ?: null,
+            'nama_guru'          => $this->request->getPost('nama_guru'),
+            'jenis_kelamin'      => in_array($this->request->getPost('jenis_kelamin'), ['L', 'P'], true) ? $this->request->getPost('jenis_kelamin') : null,
+            'no_hp'              => $this->request->getPost('no_hp'),
+            'email'              => trim((string)$this->request->getPost('email')) ?: null,
+            'status_kepegawaian' => trim((string)$this->request->getPost('status_kepegawaian')) ?: null,
+            'status'             => $this->request->getPost('status') === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
         ];
 
         if (! empty($id)) {
@@ -147,10 +152,13 @@ class AdminController extends BaseController
         }
         $this->guruJadwalModel->syncJadwal($guruId, $jadwalList);
 
-        // Sinkronisasi otomatis akun login Guru (Username & Password: No. HP)
+        // Sinkronisasi otomatis akun login Guru (Role standar: 'guru', Username & Password: No. HP)
         $noHp = trim($this->request->getPost('no_hp') ?? '');
         if (! empty($noHp)) {
-            $existingUser = $this->userModel->where('role', 'walas')->where('ref_id', $guruId)->first();
+            $existingUser = $this->userModel
+                ->whereIn('role', ['guru', 'walas', 'guru_piket'])
+                ->where('ref_id', $guruId)
+                ->first();
             if ($existingUser) {
                 $this->userModel->update($existingUser['id'], [
                     'username'       => $noHp,
@@ -158,12 +166,11 @@ class AdminController extends BaseController
                     'is_first_login' => 0,
                 ]);
             } else {
-                // Cek username agar tidak duplikat
                 if (! $this->userModel->where('username', $noHp)->first()) {
                     $this->userModel->insert([
                         'username'       => $noHp,
                         'password_hash'  => password_hash($noHp, PASSWORD_BCRYPT),
-                        'role'           => 'walas',
+                        'role'           => 'guru',
                         'is_first_login' => 0,
                         'ref_id'         => $guruId,
                     ]);
@@ -185,13 +192,15 @@ class AdminController extends BaseController
     // ==========================================
     public function kelas()
     {
-        $kelasList = $this->kelasModel->getKelasWithWalas();
-        $guruList  = $this->guruModel->orderBy('nama_guru', 'ASC')->findAll();
+        $kelasList   = $this->kelasModel->getKelasWithWalas();
+        $guruList    = $this->guruModel->orderBy('nama_guru', 'ASC')->findAll();
+        $jurusanList = (new \App\Models\JurusanModel())->where('status', 'Aktif')->orderBy('kode_jurusan', 'ASC')->findAll();
 
         return view('admin/kelas', [
-            'title'     => 'Kelola Master Kelas',
-            'kelasList' => $kelasList,
-            'guruList'  => $guruList,
+            'title'       => 'Kelola Master Kelas & Rombel',
+            'kelasList'   => $kelasList,
+            'guruList'    => $guruList,
+            'jurusanList' => $jurusanList,
         ]);
     }
 
@@ -209,21 +218,48 @@ class AdminController extends BaseController
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $walasId = $this->request->getPost('walas_id');
-        $shift   = $this->request->getPost('shift');
+        $walasId   = !empty($this->request->getPost('walas_id')) ? (int)$this->request->getPost('walas_id') : null;
+        $shift     = $this->request->getPost('shift');
+        $jurusanId = !empty($this->request->getPost('jurusan_id')) ? (int)$this->request->getPost('jurusan_id') : null;
+        $tingkat   = $this->request->getPost('tingkat') ?: null;
+        $fase      = $this->request->getPost('fase') ?: ($tingkat === 'X' ? 'E' : (in_array($tingkat, ['XI', 'XII'], true) ? 'F' : null));
+        $taAktif   = (new \App\Models\TahunAjaranModel())->getActive();
+        $taId      = $taAktif ? (int)$taAktif['id'] : null;
 
         $data = [
-            'nama_kelas' => $this->request->getPost('nama_kelas'),
-            'shift'      => in_array($shift, ['Pagi', 'Siang']) ? $shift : 'Pagi',
-            'walas_id'   => !empty($walasId) ? (int)$walasId : null,
+            'nama_kelas'      => trim((string)$this->request->getPost('nama_kelas')),
+            'jurusan_id'      => $jurusanId,
+            'tingkat'         => in_array($tingkat, ['X', 'XI', 'XII'], true) ? $tingkat : null,
+            'fase'            => in_array($fase, ['E', 'F'], true) ? $fase : null,
+            'tahun_ajaran_id' => $taId,
+            'shift'           => in_array($shift, ['Pagi', 'Siang'], true) ? $shift : 'Pagi',
+            'walas_id'        => $walasId,
+            'status'          => $this->request->getPost('status') === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
         ];
 
         if (! empty($id)) {
             $this->kelasModel->update($id, $data);
+            $kelasId = (int)$id;
             $msg = 'Data kelas berhasil diperbarui!';
         } else {
-            $this->kelasModel->insert($data);
+            $kelasId = (int)$this->kelasModel->insert($data);
             $msg = 'Data kelas berhasil ditambahkan!';
+        }
+
+        // Sinkronisasi penyematan Wali Kelas di guru_penugasan
+        $penugasanModel = new \App\Models\GuruPenugasanModel();
+        $penugasanModel->where('jenis_penugasan', 'walas')
+            ->where('kelas_id', $kelasId)
+            ->where('tahun_ajaran_id', $taId)
+            ->delete();
+        if ($walasId) {
+            $penugasanModel->insert([
+                'tahun_ajaran_id' => $taId,
+                'guru_id'         => $walasId,
+                'jenis_penugasan' => 'walas',
+                'kelas_id'        => $kelasId,
+                'is_active'       => 1,
+            ]);
         }
 
         return redirect()->to('/admin/kelas')->with('success', $msg);
@@ -256,54 +292,95 @@ class AdminController extends BaseController
 
     public function simpanSiswa()
     {
-        $id     = $this->request->getPost('id');
-        $nisn   = $this->request->getPost('nisn');
-        $status = $this->request->getPost('status') ?: 'Aktif';
+        $id         = (int)$this->request->getPost('id');
+        $nis        = trim((string)$this->request->getPost('nis'));
+        $nisn       = trim((string)$this->request->getPost('nisn')) ?: null;
+        $status     = $this->request->getPost('status') ?: 'Aktif';
+        $tahunMasuk = (int)$this->request->getPost('tahun_masuk');
 
+        // Validasi: hanya NIS, Nama Siswa, Tahun Masuk, Jenis Kelamin (+ Kelas) yang wajib
         $rules = [
-            'nisn'       => 'required|trim|is_unique[siswa.nisn,id,' . ($id ?: 0) . ']',
-            'nama_siswa' => 'required',
-            'kelas_id'   => 'required|is_natural_no_zero',
-            'status'     => 'permit_empty|in_list[Aktif,Nonaktif]',
+            'nis'           => 'required|trim|is_unique[siswa.nis,id,' . ($id ?: 0) . ']',
+            'nama_siswa'    => 'required|trim',
+            'tahun_masuk'   => 'required|integer|greater_than_equal_to[2015]|less_than_equal_to[2100]',
+            'jenis_kelamin' => 'required|in_list[L,P]',
+            'kelas_id'      => 'required|is_natural_no_zero',
+            'status'        => 'permit_empty|in_list[Aktif,Nonaktif]',
         ];
+        if (! empty($nisn)) {
+            $rules['nisn'] = 'trim|is_unique[siswa.nisn,id,' . ($id ?: 0) . ']';
+        }
 
         if (! $this->validate($rules)) {
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
+        // Upload foto siswa jika ada (opsional)
+        $fotoName = null;
+        if ($id > 0) {
+            $lama = $this->siswaModel->find($id);
+            $fotoName = $lama['foto'] ?? null;
+        }
+        $fileFoto = $this->request->getFile('foto');
+        if ($fileFoto && $fileFoto->isValid() && ! $fileFoto->hasMoved()) {
+            $uploadDir = FCPATH . 'uploads/siswa/';
+            if (! is_dir($uploadDir)) {
+                mkdir($uploadDir, 0755, true);
+            }
+            $fotoName = $fileFoto->getRandomName();
+            $fileFoto->move($uploadDir, $fotoName);
+        }
+
         $data = [
+            'nis'           => $nis,
             'nisn'          => $nisn,
-            'nama_siswa'    => $this->request->getPost('nama_siswa'),
+            'nama_siswa'    => trim((string)$this->request->getPost('nama_siswa')),
             'jenis_kelamin' => $this->request->getPost('jenis_kelamin') === 'P' ? 'P' : 'L',
+            'tahun_masuk'   => $tahunMasuk,
+            'email'         => trim((string)$this->request->getPost('email')) ?: null,
+            'no_hp_siswa'   => trim((string)$this->request->getPost('no_hp_siswa')) ?: null,
+            'nama_ortu'     => trim((string)$this->request->getPost('nama_ortu')) ?: null,
+            'no_wa_ortu'    => trim((string)$this->request->getPost('no_wa_ortu')) ?: null,
+            'foto'          => $fotoName,
+            'is_pj_kelas'   => $this->request->getPost('is_pj_kelas') ? 1 : 0,
             'kelas_id'      => (int)$this->request->getPost('kelas_id'),
-            'status'        => in_array($status, ['Aktif', 'Nonaktif']) ? $status : 'Aktif',
+            'status'        => in_array($status, ['Aktif', 'Nonaktif'], true) ? $status : 'Aktif',
         ];
 
-        if (! empty($id)) {
+        if ($id > 0) {
             $this->siswaModel->update($id, $data);
+            $siswaId = $id;
             $msg = 'Data siswa berhasil diperbarui!';
         } else {
-            $this->siswaModel->insert($data);
+            $siswaId = (int)$this->siswaModel->insert($data);
             $msg = 'Data siswa berhasil ditambahkan!';
         }
 
-        // Sinkronisasi akun login Murid (Username & Password: NISN)
-        $existingUser = $this->userModel->where('username', $nisn)->first();
-        if ($existingUser) {
-            $this->userModel->update($existingUser['id'], [
-                'password_hash'  => password_hash($nisn, PASSWORD_BCRYPT),
-                'role'           => 'pj_kelas',
-                'ref_id'         => (int)$data['kelas_id'],
-                'is_first_login' => 0,
-            ]);
-        } else {
-            $this->userModel->insert([
-                'username'       => $nisn,
-                'password_hash'  => password_hash($nisn, PASSWORD_BCRYPT),
-                'role'           => 'pj_kelas',
-                'is_first_login' => 0,
-                'ref_id'         => (int)$data['kelas_id'],
-            ]);
+        // Sinkronisasi ke tabel histori rombel_siswa (Tahun Ajaran Aktif)
+        (new \App\Models\RombelSiswaModel())->syncSiswaRombel(
+            $siswaId,
+            (int)$data['kelas_id'],
+            null,
+            $data['status'] === 'Nonaktif' ? 'Mutasi' : 'Aktif'
+        );
+
+        // Sinkronisasi akun login Murid (Role standar: 'murid', Username & Password: NIS)
+        $loginKey = $nis ?: $nisn;
+        if (! empty($loginKey)) {
+            $existingUser = $this->userModel->where('username', $loginKey)->first();
+            if ($existingUser) {
+                $this->userModel->update($existingUser['id'], [
+                    'ref_id' => (int)$data['kelas_id'],
+                ]);
+            } else {
+                $this->userModel->insert([
+                    'username'       => $loginKey,
+                    'password_hash'  => password_hash($loginKey, PASSWORD_BCRYPT),
+                    'role'           => 'murid',
+                    'is_first_login' => 0,
+                    'ref_id'         => (int)$data['kelas_id'],
+                ]);
+            }
         }
 
         return redirect()->to('/admin/siswa')->with('success', $msg);

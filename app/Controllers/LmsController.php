@@ -60,7 +60,7 @@ class LmsController extends BaseController
         $role  = $this->session->get('role');
         $refId = (int)$this->session->get('ref_id');
 
-        if (($role === 'walas' || $role === 'guru_piket') && $refId > 0) {
+        if (in_array($role, ['guru', 'walas', 'guru_piket'], true) && $refId > 0) {
             return $refId;
         }
 
@@ -84,7 +84,15 @@ class LmsController extends BaseController
         }
 
         $guru = $this->guruModel->find($guruId);
-        $kelasList = $this->kelasModel->orderBy('nama_kelas', 'ASC')->findAll();
+        $taAktif = (new \App\Models\TahunAjaranModel())->getActive();
+        $taId = $taAktif ? (int)$taAktif['id'] : null;
+
+        // Guru hanya melihat kelas hasil Plotting Admin pada TA aktif (Admin melihat semua kelas)
+        if ($this->session->get('role') === 'admin') {
+            $kelasList = $this->kelasModel->orderBy('nama_kelas', 'ASC')->findAll();
+        } else {
+            $kelasList = $this->guruKelasMapelModel->getKelasByGuru($guruId, $taId);
+        }
 
         // Riwayat sesi KBM yang pernah dibuat guru ini
         $riwayatSesi = $this->kbmSesiModel

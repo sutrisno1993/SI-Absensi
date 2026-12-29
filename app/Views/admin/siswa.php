@@ -57,10 +57,10 @@
             <thead>
                 <tr>
                     <th class="text-center" style="width: 45px;">No</th>
-                    <th style="width: 130px;">NISN</th>
+                    <th style="width: 150px;">NIS / NISN</th>
                     <th>Nama Lengkap Siswa</th>
                     <th class="text-center" style="width: 60px;">L/P</th>
-                    <th style="width: 130px;">Kelas</th>
+                    <th style="width: 130px;">Kelas &amp; Angkatan</th>
                     <th style="width: 200px;">Status & Mutasi</th>
                     <th class="text-end" style="width: 220px;">Aksi</th>
                 </tr>
@@ -74,8 +74,16 @@
                     <?php foreach ($siswaList as $idx => $s): ?>
                         <tr>
                             <td class="text-center fw-semibold text-muted"><?= $idx + 1 ?></td>
-                            <td><span class="badge bg-light text-dark border font-monospace"><?= esc($s['nisn']) ?></span></td>
-                            <td class="fw-bold text-dark fs-6"><?= esc($s['nama_siswa']) ?></td>
+                            <td>
+                                <div class="badge bg-primary bg-opacity-15 text-primary border border-primary font-monospace mb-1">NIS: <?= esc($s['nis'] ?: '-') ?></div>
+                                <div class="small text-muted font-monospace" style="font-size:0.72rem;">NISN: <?= esc($s['nisn'] ?: '-') ?></div>
+                            </td>
+                            <td>
+                                <div class="fw-bold text-dark fs-6"><?= esc($s['nama_siswa']) ?></div>
+                                <?php if (! empty($s['no_wa_ortu'])): ?>
+                                    <small class="text-muted"><i class="bi bi-whatsapp text-success me-1"></i>Ortu: <?= esc($s['no_wa_ortu']) ?></small>
+                                <?php endif; ?>
+                            </td>
                             <td class="text-center">
                                 <span class="badge <?= ($s['jenis_kelamin'] ?? 'L') === 'L' ? 'bg-info bg-opacity-15 text-primary border border-info border-opacity-25' : 'bg-danger bg-opacity-15 text-danger border border-danger border-opacity-25' ?> rounded-pill px-2 py-1">
                                     <?= esc($s['jenis_kelamin'] ?? 'L') ?>
@@ -85,6 +93,9 @@
                                 <span class="badge bg-primary bg-opacity-10 text-primary border border-primary px-2 py-1">
                                     <?= esc($s['nama_kelas']) ?>
                                 </span>
+                                <?php if (! empty($s['tahun_masuk'])): ?>
+                                    <div class="small text-muted mt-1" style="font-size:0.74rem;">Masuk: <?= esc($s['tahun_masuk']) ?></div>
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <?php if (($s['status'] ?? 'Aktif') === 'Aktif'): ?>
@@ -147,46 +158,85 @@
 
 <!-- Modal Form Siswa -->
 <div class="modal fade" id="modalSiswa" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content border-0 shadow-lg rounded-4">
             <div class="modal-header border-0 pb-0">
                 <h5 class="modal-title fw-bold text-dark" id="modalSiswaTitle">Tambah Siswa</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form action="<?= site_url('admin/siswa/simpan') ?>" method="POST">
+            <form action="<?= site_url('admin/siswa/simpan') ?>" method="POST" enctype="multipart/form-data">
                 <?= csrf_field() ?>
                 <input type="hidden" name="id" id="siswa_id">
                 <div class="modal-body py-4">
-                    <div class="mb-3">
-                        <label for="siswa_nisn" class="form-label small fw-semibold text-secondary">NISN (Nomor Induk Siswa Nasional) <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control" id="siswa_nisn" name="nisn" required placeholder="Contoh: 0061234501">
-                    </div>
-                    <div class="mb-3">
-                        <label for="siswa_nama" class="form-label small fw-semibold text-secondary">Nama Lengkap Siswa <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control" id="siswa_nama" name="nama_siswa" required placeholder="Contoh: Ahmad Fauzi">
-                    </div>
-                    <div class="mb-3">
-                        <label for="siswa_jk" class="form-label small fw-semibold text-secondary">Jenis Kelamin <span class="text-danger">*</span></label>
-                        <select class="form-select" id="siswa_jk" name="jenis_kelamin" required>
-                            <option value="L">Laki-Laki (L)</option>
-                            <option value="P">Perempuan (P)</option>
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label for="siswa_kelas_id" class="form-label small fw-semibold text-secondary">Pilih Kelas Siswa <span class="text-danger">*</span></label>
-                        <select class="form-select" id="siswa_kelas_id" name="kelas_id" required>
-                            <option value="">-- Pilih Kelas --</option>
-                            <?php foreach ($kelasList as $k): ?>
-                                <option value="<?= $k['id'] ?>"><?= esc($k['nama_kelas']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label for="siswa_status" class="form-label small fw-semibold text-secondary">Status Siswa <span class="text-danger">*</span></label>
-                        <select class="form-select" id="siswa_status" name="status" required>
-                            <option value="Aktif">Aktif (Mengikuti Presensi & KBM)</option>
-                            <option value="Nonaktif">Nonaktif (Pindah / Mengundurkan Diri - Tidak Muncul di Presensi)</option>
-                        </select>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label for="siswa_nis" class="form-label small fw-semibold text-secondary">NIS <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="siswa_nis" name="nis" required placeholder="Contoh: 20260001">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="siswa_nisn" class="form-label small fw-semibold text-secondary">NISN <span class="text-muted">(Opsional)</span></label>
+                            <input type="text" class="form-control" id="siswa_nisn" name="nisn" placeholder="Opsional">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="siswa_tahun_masuk" class="form-label small fw-semibold text-secondary">Tahun Masuk <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control" id="siswa_tahun_masuk" name="tahun_masuk" required value="<?= date('Y') ?>" min="2015" max="2100">
+                        </div>
+                        <div class="col-md-8">
+                            <label for="siswa_nama" class="form-label small fw-semibold text-secondary">Nama Lengkap Siswa <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="siswa_nama" name="nama_siswa" required placeholder="Contoh: Ahmad Fauzi">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="siswa_jk" class="form-label small fw-semibold text-secondary">Jenis Kelamin <span class="text-danger">*</span></label>
+                            <select class="form-select" id="siswa_jk" name="jenis_kelamin" required>
+                                <option value="L">Laki-Laki (L)</option>
+                                <option value="P">Perempuan (P)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="siswa_kelas_id" class="form-label small fw-semibold text-secondary">Pilih Kelas Siswa <span class="text-danger">*</span></label>
+                            <select class="form-select" id="siswa_kelas_id" name="kelas_id" required>
+                                <option value="">-- Pilih Kelas --</option>
+                                <?php foreach ($kelasList as $k): ?>
+                                    <option value="<?= $k['id'] ?>"><?= esc($k['nama_kelas']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="siswa_status" class="form-label small fw-semibold text-secondary">Status Siswa</label>
+                            <select class="form-select" id="siswa_status" name="status">
+                                <option value="Aktif">Aktif (Mengikuti Presensi & KBM)</option>
+                                <option value="Nonaktif">Nonaktif (Pindah / Mengundurkan Diri)</option>
+                            </select>
+                        </div>
+
+                        <div class="col-12"><hr class="my-1"><small class="text-muted fw-semibold">Kontak Siswa &amp; Orang Tua (Opsional — untuk Notifikasi Otomatis)</small></div>
+
+                        <div class="col-md-6">
+                            <label for="siswa_email" class="form-label small fw-semibold text-secondary">Email Siswa</label>
+                            <input type="email" class="form-control" id="siswa_email" name="email" placeholder="siswa@email.com">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="siswa_nohp" class="form-label small fw-semibold text-secondary">No. HP Siswa</label>
+                            <input type="text" class="form-control" id="siswa_nohp" name="no_hp_siswa" placeholder="08xxxxxxxxxx">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="siswa_nama_ortu" class="form-label small fw-semibold text-secondary">Nama Orang Tua / Wali</label>
+                            <input type="text" class="form-control" id="siswa_nama_ortu" name="nama_ortu" placeholder="Nama Ayah / Ibu / Wali">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="siswa_wa_ortu" class="form-label small fw-semibold text-secondary">No. WA Orang Tua</label>
+                            <input type="text" class="form-control" id="siswa_wa_ortu" name="no_wa_ortu" placeholder="08xxxxxxxxxx">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="siswa_foto" class="form-label small fw-semibold text-secondary">Foto Siswa (Opsional)</label>
+                            <input type="file" class="form-control form-control-sm" id="siswa_foto" name="foto" accept=".jpg,.jpeg,.png">
+                        </div>
+                        <div class="col-md-6 d-flex align-items-end">
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" name="is_pj_kelas" value="1" id="siswa_is_pj">
+                                <label class="form-check-label small" for="siswa_is_pj">Sematkan sebagai PJ Absensi Kelas</label>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer border-0 pt-0">
@@ -415,22 +465,38 @@
     function tambahSiswa() {
         document.getElementById('modalSiswaTitle').innerText = 'Tambah Siswa Baru';
         document.getElementById('siswa_id').value = '';
+        document.getElementById('siswa_nis').value = '';
         document.getElementById('siswa_nisn').value = '';
+        document.getElementById('siswa_tahun_masuk').value = '<?= date('Y') ?>';
         document.getElementById('siswa_nama').value = '';
         document.getElementById('siswa_jk').value = 'L';
         document.getElementById('siswa_kelas_id').value = '<?= $selectedKelasId ?: '' ?>';
         document.getElementById('siswa_status').value = 'Aktif';
+        document.getElementById('siswa_email').value = '';
+        document.getElementById('siswa_nohp').value = '';
+        document.getElementById('siswa_nama_ortu').value = '';
+        document.getElementById('siswa_wa_ortu').value = '';
+        document.getElementById('siswa_foto').value = '';
+        document.getElementById('siswa_is_pj').checked = false;
         modalSiswa.show();
     }
 
     function editSiswa(data) {
         document.getElementById('modalSiswaTitle').innerText = 'Edit Data Siswa';
         document.getElementById('siswa_id').value = data.id;
+        document.getElementById('siswa_nis').value = data.nis || '';
         document.getElementById('siswa_nisn').value = data.nisn || '';
+        document.getElementById('siswa_tahun_masuk').value = data.tahun_masuk || '<?= date('Y') ?>';
         document.getElementById('siswa_nama').value = data.nama_siswa || '';
         document.getElementById('siswa_jk').value = data.jenis_kelamin || 'L';
         document.getElementById('siswa_kelas_id').value = data.kelas_id || '';
         document.getElementById('siswa_status').value = data.status || 'Aktif';
+        document.getElementById('siswa_email').value = data.email || '';
+        document.getElementById('siswa_nohp').value = data.no_hp_siswa || '';
+        document.getElementById('siswa_nama_ortu').value = data.nama_ortu || '';
+        document.getElementById('siswa_wa_ortu').value = data.no_wa_ortu || '';
+        document.getElementById('siswa_foto').value = '';
+        document.getElementById('siswa_is_pj').checked = (parseInt(data.is_pj_kelas || 0) === 1);
         modalSiswa.show();
     }
 

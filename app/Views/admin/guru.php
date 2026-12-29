@@ -95,16 +95,49 @@
                 <div class="modal-body py-4">
                     <div class="row g-3">
                         <div class="col-12 col-md-4">
-                            <label for="guru_nip" class="form-label small fw-semibold text-secondary">NIP (Nomor Induk Pegawai)</label>
+                            <label for="guru_nip" class="form-label small fw-semibold text-secondary">NIP</label>
                             <input type="text" class="form-control" id="guru_nip" name="nip" placeholder="Opsional jika belum ada NIP">
                         </div>
                         <div class="col-12 col-md-4">
+                            <label for="guru_nuptk" class="form-label small fw-semibold text-secondary">NUPTK</label>
+                            <input type="text" class="form-control" id="guru_nuptk" name="nuptk" placeholder="Opsional">
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label for="guru_jk" class="form-label small fw-semibold text-secondary">Jenis Kelamin</label>
+                            <select class="form-select" id="guru_jk" name="jenis_kelamin">
+                                <option value="">- Pilih -</option>
+                                <option value="L">Laki-laki</option>
+                                <option value="P">Perempuan</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-6">
                             <label for="guru_nama" class="form-label small fw-semibold text-secondary">Nama Lengkap & Gelar <span class="text-danger">*</span></label>
                             <input type="text" class="form-control" id="guru_nama" name="nama_guru" required placeholder="Contoh: Drs. Budi Santoso, M.Pd">
                         </div>
-                        <div class="col-12 col-md-4">
-                            <label for="guru_nohp" class="form-label small fw-semibold text-secondary">No. Handphone / WhatsApp</label>
+                        <div class="col-12 col-md-6">
+                            <label for="guru_nohp" class="form-label small fw-semibold text-secondary">No. Handphone / WhatsApp (Username Login)</label>
                             <input type="text" class="form-control" id="guru_nohp" name="no_hp" placeholder="Contoh: 081234567890">
+                        </div>
+                        <div class="col-12 col-md-5">
+                            <label for="guru_email" class="form-label small fw-semibold text-secondary">Email</label>
+                            <input type="email" class="form-control" id="guru_email" name="email" placeholder="guru@sekolah.sch.id">
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label for="guru_kepegawaian" class="form-label small fw-semibold text-secondary">Status Kepegawaian</label>
+                            <select class="form-select" id="guru_kepegawaian" name="status_kepegawaian">
+                                <option value="">- Opsional -</option>
+                                <option value="PNS">PNS</option>
+                                <option value="PPPK">PPPK</option>
+                                <option value="GTY">GTY</option>
+                                <option value="Honorer">Honorer / GTT</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-3">
+                            <label for="guru_status" class="form-label small fw-semibold text-secondary">Status</label>
+                            <select class="form-select" id="guru_status" name="status">
+                                <option value="Aktif">Aktif</option>
+                                <option value="Nonaktif">Nonaktif</option>
+                            </select>
                         </div>
                     </div>
 
@@ -217,8 +250,13 @@
         document.getElementById('modalGuruTitle').innerText = 'Tambah Guru Baru';
         document.getElementById('guru_id').value = '';
         document.getElementById('guru_nip').value = '';
+        document.getElementById('guru_nuptk').value = '';
+        document.getElementById('guru_jk').value = '';
         document.getElementById('guru_nama').value = '';
         document.getElementById('guru_nohp').value = '';
+        document.getElementById('guru_email').value = '';
+        document.getElementById('guru_kepegawaian').value = '';
+        document.getElementById('guru_status').value = 'Aktif';
         resetJadwalCheckboxes();
         modalGuru.show();
     }
@@ -227,8 +265,13 @@
         document.getElementById('modalGuruTitle').innerText = 'Edit Data Guru & Jadwal';
         document.getElementById('guru_id').value = data.id;
         document.getElementById('guru_nip').value = data.nip || '';
+        document.getElementById('guru_nuptk').value = data.nuptk || '';
+        document.getElementById('guru_jk').value = data.jenis_kelamin || '';
         document.getElementById('guru_nama').value = data.nama_guru || '';
         document.getElementById('guru_nohp').value = data.no_hp || '';
+        document.getElementById('guru_email').value = data.email || '';
+        document.getElementById('guru_kepegawaian').value = data.status_kepegawaian || '';
+        document.getElementById('guru_status').value = data.status || 'Aktif';
         resetJadwalCheckboxes();
 
         if (data.jadwal && Array.isArray(data.jadwal)) {

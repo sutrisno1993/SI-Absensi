@@ -97,10 +97,38 @@ $routes->group('admin', ['filter' => ['auth', 'role:admin']], static function ($
     $routes->get('evaluasi-semester', 'AdminController::evaluasiSemester');
     $routes->get('evaluasi-semester/export-excel', 'AdminController::exportEvaluasiSemesterExcel');
     $routes->post('siswa/nonaktifkan', 'AdminController::nonaktifkanSiswa');
+
+    // Data Master LMS Fase 1 (Tahun Ajaran, Jurusan, Mapel, Plotting Guru-Kelas-Mapel, Penyematan Jabatan)
+    $routes->get('tahun-ajaran', 'MasterLmsController::tahunAjaran');
+    $routes->post('tahun-ajaran/simpan', 'MasterLmsController::simpanTahunAjaran');
+    $routes->post('tahun-ajaran/aktifkan/(:num)', 'MasterLmsController::aktifkanTahunAjaran/$1');
+    $routes->get('tahun-ajaran/hapus/(:num)', 'MasterLmsController::hapusTahunAjaran/$1');
+
+    $routes->get('jurusan', 'MasterLmsController::jurusan');
+    $routes->post('jurusan/simpan', 'MasterLmsController::simpanJurusan');
+    $routes->get('jurusan/hapus/(:num)', 'MasterLmsController::hapusJurusan/$1');
+
+    $routes->get('mapel', 'MasterLmsController::mapel');
+    $routes->post('mapel/simpan', 'MasterLmsController::simpanMapel');
+    $routes->get('mapel/hapus/(:num)', 'MasterLmsController::hapusMapel/$1');
+
+    $routes->get('struktur-mapel', 'MasterLmsController::strukturMapel');
+    $routes->post('struktur-mapel/simpan', 'MasterLmsController::simpanStrukturMapel');
+    $routes->post('struktur-mapel/update-jp/(:num)', 'MasterLmsController::updateJpStruktur/$1');
+    $routes->get('struktur-mapel/hapus/(:num)', 'MasterLmsController::hapusStrukturMapel/$1');
+
+    $routes->get('plotting', 'MasterLmsController::plotting');
+    $routes->post('plotting/simpan', 'MasterLmsController::simpanPlotting');
+    $routes->post('plotting/simpan-batch', 'MasterLmsController::simpanPlottingBatch');
+    $routes->get('plotting/hapus/(:num)', 'MasterLmsController::hapusPlotting/$1');
+
+    $routes->get('penugasan-guru', 'MasterLmsController::penugasanGuru');
+    $routes->post('penugasan-guru/simpan', 'MasterLmsController::simpanPenugasanGuru');
+    $routes->get('penugasan-guru/hapus/(:num)', 'MasterLmsController::hapusPenugasanGuru/$1');
 });
 
-// Guru Piket Route Group (Filter: auth, role:admin,walas,guru_piket)
-$routes->group('piket', ['filter' => ['auth', 'role:admin,walas,guru_piket']], static function ($routes) {
+// Guru Piket Route Group (Filter: auth, role:admin,guru,walas,guru_piket)
+$routes->group('piket', ['filter' => ['auth', 'role:admin,guru,walas,guru_piket']], static function ($routes) {
     $routes->get('/', 'PiketController::index');
     $routes->get('guru-absen', 'PiketController::guruAbsen');
     $routes->post('guru-absen/simpan', 'PiketController::simpanAbsensiGuru');
@@ -149,8 +177,8 @@ $routes->group('walas', ['filter' => ['auth', 'role:walas', 'force_change_pwd']]
     $routes->post('akun-siswa/reset-semua', 'WalasController::resetSemuaPassword');
 });
 
-// PJ Kelas Route Group (Filter: auth, role:pj_kelas)
-$routes->group('pj', ['filter' => ['auth', 'role:pj_kelas']], static function ($routes) {
+// PJ Kelas / Murid Route Group (Filter: auth, role:pj_kelas,murid)
+$routes->group('pj', ['filter' => ['auth', 'role:pj_kelas,murid']], static function ($routes) {
     $routes->get('/', 'PjKelasController::index');
     $routes->get('absen', 'PjKelasController::index');
     $routes->post('simpan', 'PjKelasController::simpan');
@@ -163,8 +191,8 @@ $routes->group('pj', ['filter' => ['auth', 'role:pj_kelas']], static function ($
 // Halaman Publik Live Presensi Orang Tua Murid (Tanpa Login)
 $routes->get('live-presensi/(:segment)', 'LivePresensiController::show/$1');
 
-// Fitur KBM LMS & Asesmen Live Guru (Filter: auth, role:walas,guru_piket,admin)
-$routes->group('lms', ['filter' => ['auth', 'role:walas,guru_piket,admin']], static function ($routes) {
+// Fitur KBM LMS & Asesmen Live Guru (Filter: auth, role:guru,walas,guru_piket,admin)
+$routes->group('lms', ['filter' => ['auth', 'role:guru,walas,guru_piket,admin']], static function ($routes) {
     $routes->get('/', 'LmsController::index');
     $routes->get('mapel-by-kelas/(:num)', 'LmsController::getMapelByKelas/$1');
     $routes->post('mapel/tambah', 'LmsController::tambahMapel');

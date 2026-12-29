@@ -13,8 +13,13 @@ class KelasModel extends Model
     protected $protectFields    = true;
     protected $allowedFields    = [
         'nama_kelas',
+        'jurusan_id',
+        'tingkat',
+        'fase',
+        'tahun_ajaran_id',
         'shift',
         'walas_id',
+        'status',
     ];
 
     protected $useTimestamps = true;
@@ -22,12 +27,14 @@ class KelasModel extends Model
     protected $updatedField  = 'updated_at';
 
     /**
-     * Ambil kelas beserta nama wali kelas
+     * Ambil kelas beserta nama wali kelas & jurusan
      */
     public function getKelasWithWalas()
     {
-        return $this->select('kelas.*, guru.nama_guru as nama_walas, guru.nama_guru, guru.nip')
+        return $this->select('kelas.*, guru.nama_guru as nama_walas, guru.nama_guru, guru.nip, jurusan.kode_jurusan, jurusan.nama_jurusan')
                     ->join('guru', 'guru.id = kelas.walas_id', 'left')
+                    ->join('jurusan', 'jurusan.id = kelas.jurusan_id', 'left')
+                    ->orderBy('kelas.nama_kelas', 'ASC')
                     ->findAll();
     }
 

@@ -45,35 +45,16 @@
                         </select>
                     </div>
 
-                    <!-- 2. Pilih Mapel (Spesifik Guru di Kelas ini) -->
+                    <!-- 2. Pilih Mapel (Spesifik Guru di Kelas ini — Eksklusif dari Plotting Admin) -->
                     <div class="mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <label for="select_mapel_id" class="form-label small fw-semibold text-secondary mb-0">Mata Pelajaran <span class="text-danger">*</span></label>
-                            <a href="#" class="small text-primary text-decoration-none fw-semibold" onclick="bukaFormTambahMapel(); return false;">
-                                <i class="bi bi-plus-circle me-1"></i>Tambah Mapel Baru
-                            </a>
+                            <span class="badge bg-info bg-opacity-15 text-info border border-info rounded-pill" style="font-size: 0.7rem;">Sesuai Plotting Admin</span>
                         </div>
                         <select class="form-select" id="select_mapel_id" name="mapel_id" required>
                             <option value="">-- Pilih Kelas Terlebih Dahulu --</option>
                         </select>
                         <small class="text-muted" style="font-size: 0.76rem;" id="infoMapelKosong"></small>
-
-                        <!-- Box Inline Tambah Mapel Baru (Tanpa Menutup Modal KBM) -->
-                        <div id="boxTambahMapelInline" class="mt-2 p-3 rounded-3 border border-success bg-light" style="display: none;">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="small fw-bold text-dark">
-                                    <i class="bi bi-plus-circle-fill text-success me-1"></i>Tambah Mapel di Kelas <strong id="inline_mapel_kelas_nama">-</strong>
-                                </span>
-                                <button type="button" class="btn-close btn-sm" style="font-size: 0.65rem;" onclick="tutupFormTambahMapel()"></button>
-                            </div>
-                            <div class="input-group input-group-sm">
-                                <input type="text" class="form-control" id="input_nama_mapel_baru" placeholder="Ketik nama mapel (contoh: WAN, AIJ, Dasar TJKT)" onkeydown="if(event.key==='Enter'){event.preventDefault(); simpanMapelAjax();}">
-                                <button type="button" class="btn btn-success fw-semibold px-3" id="btnSimpanMapelInline" onclick="simpanMapelAjax()">
-                                    <i class="bi bi-check2 me-1"></i>Simpan Mapel
-                                </button>
-                            </div>
-                            <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">Tekan <strong>Simpan Mapel</strong>, mapel akan langsung masuk dan terpilih otomatis.</small>
-                        </div>
                     </div>
 
                     <div class="row g-2 mb-3">
@@ -235,9 +216,9 @@ function muatMapelKelas(kelasId, pilihMapelId = null) {
         return;
     }
 
-    // Update label nama kelas jika box tambah mapel sedang terbuka
-    if (kelasSelect && kelasSelect.selectedIndex >= 0) {
-        document.getElementById('inline_mapel_kelas_nama').textContent = kelasSelect.options[kelasSelect.selectedIndex].text;
+    const inlineLabel = document.getElementById('inline_mapel_kelas_nama');
+    if (inlineLabel && kelasSelect && kelasSelect.selectedIndex >= 0) {
+        inlineLabel.textContent = kelasSelect.options[kelasSelect.selectedIndex].text;
     }
 
     fetch(BASE_MAPEL_BY_KELAS_URL + encodeURIComponent(kelasId), {
@@ -256,9 +237,8 @@ function muatMapelKelas(kelasId, pilihMapelId = null) {
                     mapelSelect.value = String(pilihMapelId);
                 }
             } else {
-                mapelSelect.innerHTML = '<option value="">-- Belum ada mapel di kelas ini --</option>';
-                infoText.innerHTML = 'Belum ada mapel Anda di kelas ini. Silakan isi nama mapel baru di bawah lalu klik <strong>Simpan Mapel</strong>.';
-                bukaFormTambahMapel();
+                mapelSelect.innerHTML = '<option value="">-- Belum ada mapel di-plotting untuk kelas ini --</option>';
+                infoText.innerHTML = 'Jika kelas atau mata pelajaran Anda belum muncul, silakan hubungi <strong>Admin</strong> untuk melengkapi <em>Master Plotting Mengajar</em>.';
             }
         })
         .catch(err => {

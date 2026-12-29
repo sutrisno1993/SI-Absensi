@@ -12,9 +12,17 @@ class SiswaModel extends Model
     protected $returnType       = 'array';
     protected $protectFields    = true;
     protected $allowedFields    = [
+        'nis',
         'nisn',
         'nama_siswa',
         'jenis_kelamin',
+        'email',
+        'no_hp_siswa',
+        'nama_ortu',
+        'no_wa_ortu',
+        'foto',
+        'tahun_masuk',
+        'is_pj_kelas',
         'kelas_id',
         'status',
         'alasan_nonaktif',

@@ -832,22 +832,46 @@
                             <span>Dashboard</span>
                         </a>
 
-                        <div class="nav-category">Data Master</div>
+                        <div class="nav-category">Data Master LMS</div>
+                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/tahun-ajaran') ? 'active' : '' ?>" href="<?= site_url('admin/tahun-ajaran') ?>">
+                            <i class="bi bi-calendar3"></i>
+                            <span>Tahun Ajaran</span>
+                        </a>
+                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/jurusan') ? 'active' : '' ?>" href="<?= site_url('admin/jurusan') ?>">
+                            <i class="bi bi-diagram-3"></i>
+                            <span>Data Jurusan</span>
+                        </a>
+                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/kelas') ? 'active' : '' ?>" href="<?= site_url('admin/kelas') ?>">
+                            <i class="bi bi-door-open"></i>
+                            <span>Data Kelas / Rombel</span>
+                        </a>
                         <a class="sidebar-link <?= (str_starts_with(uri_string(), 'admin/guru') && !str_starts_with(uri_string(), 'admin/jadwal-guru')) ? 'active' : '' ?>" href="<?= site_url('admin/guru') ?>">
                             <i class="bi bi-person-badge"></i>
                             <span>Data Guru</span>
                         </a>
-                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/jadwal-guru') ? 'active' : '' ?>" href="<?= site_url('admin/jadwal-guru') ?>">
-                            <i class="bi bi-calendar2-week"></i>
-                            <span>Jadwal Mengajar</span>
+                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/penugasan-guru') ? 'active' : '' ?>" href="<?= site_url('admin/penugasan-guru') ?>">
+                            <i class="bi bi-award"></i>
+                            <span>Penyematan Jabatan</span>
                         </a>
-                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/kelas') ? 'active' : '' ?>" href="<?= site_url('admin/kelas') ?>">
-                            <i class="bi bi-door-open"></i>
-                            <span>Data Kelas</span>
+                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/mapel') ? 'active' : '' ?>" href="<?= site_url('admin/mapel') ?>">
+                            <i class="bi bi-book"></i>
+                            <span>Mata Pelajaran</span>
+                        </a>
+                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/struktur-mapel') ? 'active' : '' ?>" href="<?= site_url('admin/struktur-mapel') ?>">
+                            <i class="bi bi-list-columns-reverse"></i>
+                            <span>Struktur Mapel &amp; JP</span>
+                        </a>
+                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/plotting') ? 'active' : '' ?>" href="<?= site_url('admin/plotting') ?>">
+                            <i class="bi bi-grid-1x2"></i>
+                            <span>Plotting Guru Mengajar</span>
                         </a>
                         <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/siswa') ? 'active' : '' ?>" href="<?= site_url('admin/siswa') ?>">
                             <i class="bi bi-people"></i>
                             <span>Data Siswa</span>
+                        </a>
+                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/jadwal-guru') ? 'active' : '' ?>" href="<?= site_url('admin/jadwal-guru') ?>">
+                            <i class="bi bi-calendar2-week"></i>
+                            <span>Jadwal Piket/Shift Guru</span>
                         </a>
                         <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/kalender-pendidikan') ? 'active' : '' ?>" href="<?= site_url('admin/kalender-pendidikan') ?>">
                             <i class="bi bi-calendar-event"></i>
@@ -910,76 +934,76 @@
                             <span>Laporan Global</span>
                         </a>
 
-                    <?php elseif ($role === 'walas'): ?>
-                        <!-- Walas Menu -->
+                    <?php elseif (in_array($role, ['guru', 'walas', 'guru_piket'], true)): ?>
+                        <?php
+                            $isWalas = (bool)session()->get('is_walas') || $role === 'walas';
+                            $isPiket = (bool)session()->get('is_piket') || $role === 'guru_piket' || $role === 'walas';
+                        ?>
+                        <!-- Menu Utama Guru (LMS) -->
                         <div class="nav-category">KBM & Pembelajaran (LMS)</div>
                         <a class="sidebar-link <?= str_starts_with(uri_string(), 'lms') ? 'active' : '' ?>" href="<?= site_url('lms') ?>">
                             <i class="bi bi-mortarboard-fill"></i>
                             <span>KBM & Asesmen Live</span>
                         </a>
 
-                        <div class="nav-category">Utama</div>
-                        <a class="sidebar-link <?= uri_string() === 'walas' ? 'active' : '' ?>" href="<?= site_url('walas') ?>">
-                            <i class="bi bi-speedometer2"></i>
-                            <span>Dashboard Walas</span>
-                        </a>
-                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'walas/absen') ? 'active' : '' ?>" href="<?= site_url('walas/absen') ?>">
-                            <i class="bi bi-pencil-square"></i>
-                            <span>Input Presensi Harian</span>
-                        </a>
-                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'walas/rekap') ? 'active' : '' ?>" href="<?= site_url('walas/rekap') ?>">
-                            <i class="bi bi-calendar-check"></i>
-                            <span>Rekap Presensi</span>
-                        </a>
-                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'walas/keterlambatan') ? 'active' : '' ?>" href="<?= site_url('walas/keterlambatan') ?>">
-                            <i class="bi bi-clock-history"></i>
-                            <span>Laporan Keterlambatan</span>
-                        </a>
-                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'walas/evaluasi-semester') ? 'active' : '' ?>" href="<?= site_url('walas/evaluasi-semester') ?>">
-                            <i class="bi bi-clipboard2-data-fill"></i>
-                            <span>Evaluasi Akhir Semester</span>
-                        </a>
+                        <?php if ($isWalas): ?>
+                            <!-- Menu Penyematan Wali Kelas -->
+                            <div class="nav-category">Wali Kelas</div>
+                            <a class="sidebar-link <?= uri_string() === 'walas' ? 'active' : '' ?>" href="<?= site_url('walas') ?>">
+                                <i class="bi bi-speedometer2"></i>
+                                <span>Dashboard Walas</span>
+                            </a>
+                            <a class="sidebar-link <?= str_starts_with(uri_string(), 'walas/absen') ? 'active' : '' ?>" href="<?= site_url('walas/absen') ?>">
+                                <i class="bi bi-pencil-square"></i>
+                                <span>Input Presensi Harian</span>
+                            </a>
+                            <a class="sidebar-link <?= str_starts_with(uri_string(), 'walas/rekap') ? 'active' : '' ?>" href="<?= site_url('walas/rekap') ?>">
+                                <i class="bi bi-calendar-check"></i>
+                                <span>Rekap Presensi</span>
+                            </a>
+                            <a class="sidebar-link <?= str_starts_with(uri_string(), 'walas/keterlambatan') ? 'active' : '' ?>" href="<?= site_url('walas/keterlambatan') ?>">
+                                <i class="bi bi-clock-history"></i>
+                                <span>Laporan Keterlambatan</span>
+                            </a>
+                            <a class="sidebar-link <?= str_starts_with(uri_string(), 'walas/evaluasi-semester') ? 'active' : '' ?>" href="<?= site_url('walas/evaluasi-semester') ?>">
+                                <i class="bi bi-clipboard2-data-fill"></i>
+                                <span>Evaluasi Akhir Semester</span>
+                            </a>
 
-                        <div class="nav-category">Siswa & Kredensial</div>
-                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'walas/siswa') ? 'active' : '' ?>" href="<?= site_url('walas/siswa') ?>">
-                            <i class="bi bi-people-fill"></i>
-                            <span>Data Siswa Kelas</span>
-                        </a>
-                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'walas/akun-siswa') ? 'active' : '' ?>" href="<?= site_url('walas/akun-siswa') ?>">
-                            <i class="bi bi-person-badge-fill"></i>
-                            <span>Akun Perwakilan Kelas</span>
-                        </a>
+                            <div class="nav-category">Siswa & Kredensial</div>
+                            <a class="sidebar-link <?= str_starts_with(uri_string(), 'walas/siswa') ? 'active' : '' ?>" href="<?= site_url('walas/siswa') ?>">
+                                <i class="bi bi-people-fill"></i>
+                                <span>Data Siswa Kelas</span>
+                            </a>
+                            <a class="sidebar-link <?= str_starts_with(uri_string(), 'walas/akun-siswa') ? 'active' : '' ?>" href="<?= site_url('walas/akun-siswa') ?>">
+                                <i class="bi bi-person-badge-fill"></i>
+                                <span>Akun Perwakilan Kelas</span>
+                            </a>
+                        <?php endif; ?>
 
-                        <div class="nav-category">Layanan Piket</div>
-                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'piket') ? 'active' : '' ?>" href="<?= site_url('piket') ?>">
-                            <i class="bi bi-shield-check"></i>
-                            <span>Tugas Guru Piket</span>
-                        </a>
+                        <?php if ($isPiket): ?>
+                            <!-- Menu Penyematan Guru Piket -->
+                            <div class="nav-category">Layanan Piket</div>
+                            <a class="sidebar-link <?= uri_string() === 'piket' ? 'active' : '' ?>" href="<?= site_url('piket') ?>">
+                                <i class="bi bi-shield-check"></i>
+                                <span>Dashboard Piket</span>
+                            </a>
+                            <a class="sidebar-link <?= str_starts_with(uri_string(), 'piket/guru-absen') ? 'active' : '' ?>" href="<?= site_url('piket/guru-absen') ?>">
+                                <i class="bi bi-person-check-fill"></i>
+                                <span>Presensi Guru</span>
+                            </a>
+                            <a class="sidebar-link <?= str_starts_with(uri_string(), 'piket/siswa-terlambat') ? 'active' : '' ?>" href="<?= site_url('piket/siswa-terlambat') ?>">
+                                <i class="bi bi-alarm-fill"></i>
+                                <span>Siswa Terlambat</span>
+                            </a>
+                            <a class="sidebar-link <?= str_starts_with(uri_string(), 'piket/rekap') ? 'active' : '' ?>" href="<?= site_url('piket/rekap') ?>">
+                                <i class="bi bi-file-earmark-text"></i>
+                                <span>Rekap Piket</span>
+                            </a>
+                        <?php endif; ?>
 
-                    <?php elseif ($role === 'guru_piket'): ?>
-                        <!-- Guru Piket Menu -->
-                        <div class="nav-category">Utama</div>
-                        <a class="sidebar-link <?= uri_string() === 'piket' ? 'active' : '' ?>" href="<?= site_url('piket') ?>">
-                            <i class="bi bi-speedometer2"></i>
-                            <span>Dashboard Piket</span>
-                        </a>
-
-                        <div class="nav-category">Layanan Piket</div>
-                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'piket/guru-absen') ? 'active' : '' ?>" href="<?= site_url('piket/guru-absen') ?>">
-                            <i class="bi bi-person-check-fill"></i>
-                            <span>Presensi Guru</span>
-                        </a>
-                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'piket/siswa-terlambat') ? 'active' : '' ?>" href="<?= site_url('piket/siswa-terlambat') ?>">
-                            <i class="bi bi-alarm-fill"></i>
-                            <span>Siswa Terlambat</span>
-                        </a>
-                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'piket/rekap') ? 'active' : '' ?>" href="<?= site_url('piket/rekap') ?>">
-                            <i class="bi bi-file-earmark-text"></i>
-                            <span>Rekap Piket</span>
-                        </a>
-
-                    <?php elseif ($role === 'pj_kelas'): ?>
-                        <!-- PJ Kelas Menu -->
+                    <?php elseif (in_array($role, ['murid', 'pj_kelas'], true)): ?>
+                        <!-- Murid / PJ Kelas Menu -->
                         <div class="nav-category">Presensi Harian</div>
                         <a class="sidebar-link <?= uri_string() === 'pj' ? 'active' : '' ?>" href="<?= site_url('pj') ?>">
                             <i class="bi bi-clipboard-check"></i>

@@ -13,8 +13,14 @@ class GuruModel extends Model
     protected $protectFields    = true;
     protected $allowedFields    = [
         'nip',
+        'nuptk',
         'nama_guru',
+        'jenis_kelamin',
         'no_hp',
+        'email',
+        'status_kepegawaian',
+        'foto',
+        'status',
     ];
 
     protected $useTimestamps = true;
