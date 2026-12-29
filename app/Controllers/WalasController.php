@@ -207,6 +207,21 @@ class WalasController extends BaseController
         $success = $this->absensiModel->saveOrUpdateRecords($tanggal, $sanitizedData);
 
         if ($success) {
+            // API Bridge ke LMS (non-blocking & anti-crash: simpan lokal sudah selesai lebih dulu)
+            try {
+                $syncRecords = [];
+                foreach ($sanitizedData as $sid => $row) {
+                    $syncRecords[] = [
+                        'siswa_id'   => (int) $sid,
+                        'status'     => $row['status'],
+                        'keterangan' => $row['keterangan'],
+                    ];
+                }
+                (new \App\Libraries\LmsSyncService())->pushAttendance($tanggal, $syncRecords, 'WALI_KELAS', 'ATTENDANCE');
+            } catch (\Throwable $e) {
+                log_message('error', '[WalasController::simpanAbsen LMS Sync] ' . $e->getMessage());
+            }
+
             return redirect()->to('/walas/absen?tanggal=' . $tanggal)->with('success', 'Presensi tanggal ' . date('d/m/Y', strtotime($tanggal)) . ' berhasil disimpan!');
         }
 

@@ -224,6 +224,18 @@ class PiketController extends BaseController
             'dicatat_oleh' => $userId,
         ]);
 
+        // API Bridge keterlambatan ke LMS (non-blocking & anti-crash)
+        try {
+            (new \App\Libraries\LmsSyncService())->pushAttendance($tanggal, [[
+                'siswa_id'     => (int)$siswaId,
+                'is_terlambat' => true,
+                'waktu_datang' => $jamMasuk,
+                'keterangan'   => $alasan ?: null,
+            ]], 'PIKET', 'LATE');
+        } catch (\Throwable $e) {
+            log_message('error', '[PiketController::simpanSiswaTerlambat LMS Sync] ' . $e->getMessage());
+        }
+
         return redirect()->to("/piket/siswa-terlambat?tanggal={$tanggal}&shift={$shift}")
                          ->with('success', 'Data keterlambatan berhasil dicatat dan status presensi harian siswa otomatis disinkronkan menjadi Hadir (Terlambat).');
     }

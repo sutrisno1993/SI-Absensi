@@ -176,6 +176,21 @@ class PjKelasController extends BaseController
         }
 
         if ($success) {
+            // API Bridge ke LMS (non-blocking & anti-crash: simpan lokal sudah selesai lebih dulu)
+            try {
+                $syncRecords = [];
+                foreach ($sanitizedData as $sid => $row) {
+                    $syncRecords[] = [
+                        'siswa_id'   => (int) $sid,
+                        'status'     => $row['status'],
+                        'keterangan' => $row['keterangan'],
+                    ];
+                }
+                (new \App\Libraries\LmsSyncService())->pushAttendance($tanggal, $syncRecords, 'PETUGAS_SISWA', 'ATTENDANCE');
+            } catch (\Throwable $e) {
+                log_message('error', '[PjKelasController::simpan LMS Sync] ' . $e->getMessage());
+            }
+
             return redirect()->to('/pj?tanggal=' . $tanggal)->with('success', 'Presensi dan dokumentasi kelas tanggal ' . date('d/m/Y', strtotime($tanggal)) . ' berhasil disimpan!');
         }
 

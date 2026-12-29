@@ -909,6 +909,10 @@
                             <i class="bi bi-mortarboard-fill"></i>
                             <span>KBM & Asesmen Live</span>
                         </a>
+                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/lms-sync') ? 'active' : '' ?>" href="<?= site_url('admin/lms-sync') ?>">
+                            <i class="bi bi-arrow-left-right"></i>
+                            <span>Sinkronisasi LMS</span>
+                        </a>
 
                         <div class="nav-category">Kesiswaan & Pembinaan</div>
                         <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/pembinaan') ? 'active' : '' ?>" href="<?= site_url('admin/pembinaan') ?>">

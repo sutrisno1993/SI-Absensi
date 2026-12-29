@@ -127,6 +127,12 @@ $routes->group('admin', ['filter' => ['auth', 'role:admin']], static function ($
     $routes->get('penugasan-guru', 'MasterLmsController::penugasanGuru');
     $routes->post('penugasan-guru/simpan', 'MasterLmsController::simpanPenugasanGuru');
     $routes->get('penugasan-guru/hapus/(:num)', 'MasterLmsController::hapusPenugasanGuru/$1');
+
+    // Integrasi API Bridge SI-Absensi <-> LMS (Sinkron Master & Kirim Ulang Outbox)
+    $routes->get('lms-sync', 'LmsSyncController::index');
+    $routes->post('lms-sync/pull-master', 'LmsSyncController::pullMaster');
+    $routes->post('lms-sync/retry-failed', 'LmsSyncController::retryFailed');
+    $routes->post('lms-sync/retry/(:num)', 'LmsSyncController::retryOne/$1');
 });
 
 // Guru Piket Route Group (Filter: auth, role:admin,guru,walas,guru_piket)
