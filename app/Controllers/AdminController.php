@@ -1262,8 +1262,11 @@ class AdminController extends BaseController
         $jenisTindakan = $this->request->getGet('jenis_tindakan') ?: null;
         $keyword       = $this->request->getGet('q') ?: null;
 
-        // Ambil riwayat tindakan pembinaan yang telah difilter
-        $riwayatPembinaan = $this->pembinaanModel->getFilteredPembinaan($kelasId, $jenisTindakan, $keyword);
+        // Ambil riwayat tindakan pembinaan yang telah difilter & tandai duplikat
+        $riwayatRaw       = $this->pembinaanModel->getFilteredPembinaan($kelasId, $jenisTindakan, $keyword);
+        $dupInfo          = $this->pembinaanModel->tandaiDuplikat($riwayatRaw);
+        $riwayatPembinaan = $dupInfo['rows'];
+        $totalDuplikat    = $dupInfo['total_duplikat'];
 
         // Ambil radar anak yang bermasalah:
         // 1. Siswa dengan akumulasi Alpa >= 3
@@ -1317,6 +1320,7 @@ class AdminController extends BaseController
         return view('admin/pembinaan', [
             'title'                    => 'Data Riwayat Pembinaan Siswa Bermasalah',
             'riwayatPembinaan'         => $riwayatPembinaan,
+            'totalDuplikat'            => $totalDuplikat,
             'siswaAlpaBermasalah'      => $siswaAlpaBermasalah,
             'siswaTerlambatBermasalah' => $siswaTerlambatBermasalah,
             'kelasList'                => $kelasList,
@@ -1351,14 +1355,14 @@ class AdminController extends BaseController
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $siswaId = (int)$this->request->getPost('siswa_id');
-        $walasId = $this->request->getPost('walas_id') ? (int)$this->request->getPost('walas_id') : null;
+        $siswaId        = (int)$this->request->getPost('siswa_id');
+        $tanggal        = (string)$this->request->getPost('tanggal_tindakan');
+        $jenisTindakan  = trim((string)$this->request->getPost('jenis_tindakan'));
+        $walasId        = $this->request->getPost('walas_id') ? (int)$this->request->getPost('walas_id') : null;
 
-        if (empty($walasId)) {
-            $siswa = $this->siswaModel->select('siswa.*, kelas.walas_id')
-                                      ->join('kelas', 'kelas.id = siswa.kelas_id')
-                                      ->find($siswaId);
-            $walasId = $siswa['walas_id'] ?? null;
+        // Proteksi anti-dobel: tolak jika siswa + tanggal + jenis tindakan sama sudah tercatat
+        if ($this->pembinaanModel->isDuplikat($siswaId, $tanggal, $jenisTindakan)) {
+            return redirect()->back()->withInput()->with('error', 'Catatan pembinaan dengan jenis tindakan dan tanggal yang sama untuk siswa ini sudah tercatat sebelumnya (mencegah data dobel).');
         }
 
         // Upload berkas bukti
@@ -1371,10 +1375,10 @@ class AdminController extends BaseController
         }
 
         $data = [
-            'tanggal_tindakan'  => $this->request->getPost('tanggal_tindakan'),
+            'tanggal_tindakan'  => $tanggal,
             'siswa_id'          => $siswaId,
             'walas_id'          => $walasId,
-            'jenis_tindakan'    => $this->request->getPost('jenis_tindakan'),
+            'jenis_tindakan'    => $jenisTindakan,
             'catatan_pembinaan' => trim($this->request->getPost('catatan_pembinaan')),
             'file_bukti'        => $namaFileBukti,
         ];
@@ -1390,19 +1394,39 @@ class AdminController extends BaseController
      */
     public function hapusPembinaan($id)
     {
-        $pembinaan = $this->pembinaanModel->find($id);
+        $pembinaan = $this->pembinaanModel->find((int)$id);
         if ($pembinaan) {
-            if (!empty($pembinaan['file_bukti'])) {
-                $filePath = FCPATH . 'uploads/pembinaan/' . $pembinaan['file_bukti'];
-                if (file_exists($filePath)) {
-                    unlink($filePath);
+            if (! empty($pembinaan['file_bukti'])) {
+                $stillUsed = $this->pembinaanModel->where('file_bukti', $pembinaan['file_bukti'])
+                    ->where('id !=', (int)$id)
+                    ->countAllResults();
+                if ($stillUsed === 0) {
+                    $filePath = FCPATH . 'uploads/pembinaan/' . $pembinaan['file_bukti'];
+                    if (is_file($filePath)) {
+                        @unlink($filePath);
+                    }
                 }
             }
-            $this->pembinaanModel->delete($id);
-            return redirect()->to('/admin/pembinaan')->with('success', 'Catatan pembinaan berhasil dihapus.');
+            $this->pembinaanModel->delete((int)$id);
+            return redirect()->back()->with('success', 'Catatan pembinaan berhasil dihapus.');
         }
 
-        return redirect()->to('/admin/pembinaan')->with('error', 'Data pembinaan tidak ditemukan.');
+        return redirect()->back()->with('error', 'Data pembinaan tidak ditemukan.');
+    }
+
+    /**
+     * Bersihkan seluruh catatan pembinaan yang dobel (menyisakan 1 catatan terbaik per grup)
+     */
+    public function bersihkanDuplikatPembinaan()
+    {
+        $kelasId = $this->request->getPost('kelas_id') ? (int)$this->request->getPost('kelas_id') : null;
+        $result  = $this->pembinaanModel->bersihkanDuplikat($kelasId, false);
+
+        if ($result['deleted'] > 0) {
+            return redirect()->back()->with('success', "Berhasil membersihkan {$result['deleted']} catatan pembinaan dobel dari {$result['groups']} grup duplikat (1 catatan terbaik di tiap grup tetap dipertahankan).");
+        }
+
+        return redirect()->back()->with('info', 'Tidak ditemukan catatan pembinaan yang dobel.');
     }
 
     // ==========================================

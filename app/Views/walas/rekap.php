@@ -223,6 +223,10 @@ function lihatDetailPembinaan(siswaId, namaSiswa, nisn) {
         container.innerHTML = '<div class="text-center py-4 text-muted">Belum ada catatan pembinaan untuk siswa ini.</div>';
     } else {
         let html = '<div class="d-flex flex-column gap-3">';
+        const csrfName = '<?= csrf_token() ?>';
+        const csrfHash = '<?= csrf_hash() ?>';
+        const baseHapusUrl = '<?= rtrim(site_url('walas/pembinaan/hapus'), '/') ?>/';
+
         list.forEach((item, idx) => {
             const berkasBtn = item.file_url
                 ? `<a href="${escapeHtml(item.file_url)}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1">
@@ -230,15 +234,29 @@ function lihatDetailPembinaan(siswaId, namaSiswa, nisn) {
                    </a>`
                 : `<span class="badge bg-light text-muted border">Tanpa Lampiran Berkas</span>`;
 
+            const dobelBadge = item.is_duplikat
+                ? `<span class="badge bg-warning text-dark border border-warning rounded-pill px-2"><i class="bi bi-files me-1"></i>Dobel</span>`
+                : '';
+
+            const hapusBtn = item.can_delete
+                ? `<form action="${baseHapusUrl}${item.id}" method="POST" class="d-inline ms-2" onsubmit="return confirm('Hapus catatan pembinaan ini?')">
+                       <input type="hidden" name="${csrfName}" value="${csrfHash}">
+                       <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-1" title="Hapus Catatan Ini">
+                           <i class="bi bi-trash-fill me-1"></i>Hapus
+                       </button>
+                   </form>`
+                : `<span class="badge bg-secondary bg-opacity-25 text-muted rounded-pill px-2 py-1 ms-2"><i class="bi bi-lock-fill me-1"></i>Dicatat Admin</span>`;
+
             html += `
                 <div class="p-3 rounded-3 border bg-light">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2 border-bottom">
-                        <div class="d-flex align-items-center gap-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="badge bg-success rounded-pill">#${idx + 1}</span>
                             <span class="fw-bold text-dark"><i class="bi bi-calendar-event me-1 text-primary"></i>${escapeHtml(item.tanggal_formatted)}</span>
                             <span class="badge bg-primary bg-opacity-15 text-primary border border-primary px-2 py-1">${escapeHtml(item.jenis_tindakan)}</span>
+                            ${dobelBadge}
                         </div>
-                        <div>${berkasBtn}</div>
+                        <div class="d-flex align-items-center">${berkasBtn}${hapusBtn}</div>
                     </div>
                     <div class="small text-secondary mb-2" style="white-space: pre-line;">${escapeHtml(item.catatan_pembinaan)}</div>
                     <div class="text-end">

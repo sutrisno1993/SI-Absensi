@@ -190,6 +190,27 @@
         </div>
 
         <!-- Tabel Riwayat Pembinaan -->
+        <?php if (! empty($totalDuplikat)): ?>
+            <div class="alert alert-warning border-warning rounded-4 shadow-sm mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-exclamation-triangle-fill fs-5 text-warning"></i>
+                    <div>
+                        <strong class="text-dark">Terdeteksi <?= (int)$totalDuplikat ?> catatan pembinaan dobel!</strong>
+                        <div class="small text-muted">Kombinasi siswa, tanggal, dan jenis tindakan yang sama tercatat lebih dari 1 kali. Anda bisa menghapus manual atau membersihkan sekaligus (1 catatan terbaik otomatis dipertahankan).</div>
+                    </div>
+                </div>
+                <form action="<?= site_url('admin/pembinaan/bersihkan-duplikat') ?>" method="POST" onsubmit="return confirm('Bersihkan <?= (int)$totalDuplikat ?> catatan pembinaan yang dobel? Sistem otomatis menyisakan 1 catatan terbaik (yang memiliki berkas bukti / catatan terlengkap) untuk setiap kasus.')">
+                    <?= csrf_field() ?>
+                    <?php if (! empty($selectedKelas)): ?>
+                        <input type="hidden" name="kelas_id" value="<?= (int)$selectedKelas ?>">
+                    <?php endif; ?>
+                    <button type="submit" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-3 shadow-sm">
+                        <i class="bi bi-stars me-1"></i> Bersihkan <?= (int)$totalDuplikat ?> Data Dobel
+                    </button>
+                </form>
+            </div>
+        <?php endif; ?>
+
         <div class="card card-custom border-0 shadow-sm">
             <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
                 <h5 class="fw-bold text-dark mb-0">
@@ -254,6 +275,13 @@
                                         <span class="badge <?= $badgeClass ?> py-1 px-2 text-wrap" style="font-size: 0.78rem;">
                                             <?= esc($rp['jenis_tindakan']) ?>
                                         </span>
+                                        <?php if (! empty($rp['is_duplikat'])): ?>
+                                            <div class="mt-1">
+                                                <span class="badge bg-warning text-dark border border-warning rounded-pill px-2" style="font-size: 0.7rem;">
+                                                    <i class="bi bi-files me-1"></i>Dobel (<?= (int)$rp['jumlah_grup'] ?>x)
+                                                </span>
+                                            </div>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <div class="small text-dark" style="max-width: 320px; white-space: normal;">
@@ -469,7 +497,7 @@
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form action="<?= site_url('admin/pembinaan/simpan') ?>" method="POST" enctype="multipart/form-data">
+            <form action="<?= site_url('admin/pembinaan/simpan') ?>" method="POST" enctype="multipart/form-data" onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span>Menyimpan...';}">
                 <?= csrf_field() ?>
                 <div class="modal-body p-4">
                     <div class="row g-3">

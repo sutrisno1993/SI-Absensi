@@ -256,13 +256,30 @@
 
 <!-- Riwayat Pembinaan Siswa -->
 <div class="card card-custom border-0 mb-4">
-    <div class="card-header bg-white border-0 py-3 d-flex align-items-center justify-content-between">
-        <h5 class="fw-bold text-dark mb-0">
-            <i class="bi bi-journal-text text-primary me-2"></i>Riwayat Tindakan Pembinaan Kelas
-        </h5>
-        <a href="<?= site_url('walas/rekap') ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3">
-            <i class="bi bi-calendar-check me-1"></i> Rekap Presensi Lengkap
-        </a>
+    <div class="card-header bg-white border-0 py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <h5 class="fw-bold text-dark mb-0">
+                <i class="bi bi-journal-text text-primary me-2"></i>Riwayat Tindakan Pembinaan Kelas
+            </h5>
+            <?php if (! empty($totalDuplikatPembinaan)): ?>
+                <span class="badge bg-warning text-dark rounded-pill px-2 py-1">
+                    <i class="bi bi-files me-1"></i><?= (int)$totalDuplikatPembinaan ?> Dobel
+                </span>
+            <?php endif; ?>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <?php if (! empty($totalDuplikatPembinaan)): ?>
+                <form action="<?= site_url('walas/pembinaan/bersihkan-duplikat') ?>" method="POST" class="d-inline" onsubmit="return confirm('Bersihkan <?= (int)$totalDuplikatPembinaan ?> catatan pembinaan dobel di kelas Anda? Sistem akan menyisakan 1 catatan terbaik di tiap kasus (catatan buatan Admin tetap terlindungi).')">
+                    <?= csrf_field() ?>
+                    <button type="submit" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-3 shadow-sm">
+                        <i class="bi bi-stars me-1"></i> Bersihkan Duplikat (<?= (int)$totalDuplikatPembinaan ?>)
+                    </button>
+                </form>
+            <?php endif; ?>
+            <a href="<?= site_url('walas/rekap') ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                <i class="bi bi-calendar-check me-1"></i> Rekap Presensi Lengkap
+            </a>
+        </div>
     </div>
 
     <div class="table-responsive">
@@ -270,17 +287,18 @@
             <thead>
                 <tr>
                     <th class="text-center" style="width: 50px;">No</th>
-                    <th style="width: 120px;">Tanggal</th>
+                    <th style="width: 115px;">Tanggal</th>
                     <th style="width: 180px;">Nama Siswa</th>
-                    <th style="width: 170px;">Jenis Tindakan</th>
+                    <th style="width: 185px;">Jenis Tindakan</th>
                     <th>Catatan Pembinaan</th>
-                    <th class="text-center" style="width: 130px;">Bukti Berkas</th>
+                    <th class="text-center" style="width: 115px;">Bukti Berkas</th>
+                    <th class="text-center" style="width: 110px;">Aksi</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($riwayatPembinaan)): ?>
                     <tr>
-                        <td colspan="6" class="text-center py-5 text-muted">
+                        <td colspan="7" class="text-center py-5 text-muted">
                             <i class="bi bi-shield-check fs-1 d-block mb-2 text-success"></i>
                             Belum ada riwayat tindakan pembinaan yang dicatat.
                         </td>
@@ -298,6 +316,13 @@
                                 <span class="badge bg-light text-primary border px-2 py-1">
                                     <?= esc($rp['jenis_tindakan']) ?>
                                 </span>
+                                <?php if (! empty($rp['is_duplikat'])): ?>
+                                    <div class="mt-1">
+                                        <span class="badge bg-warning text-dark border border-warning rounded-pill px-2" style="font-size: 0.7rem;">
+                                            <i class="bi bi-files me-1"></i>Dobel (<?= (int)$rp['jumlah_grup'] ?>x)
+                                        </span>
+                                    </div>
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <div class="small text-secondary"><?= nl2br(esc($rp['catatan_pembinaan'])) ?></div>
@@ -309,6 +334,20 @@
                                     </a>
                                 <?php else: ?>
                                     <span class="text-muted small">-</span>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-center">
+                                <?php if (! empty($rp['walas_id'])): ?>
+                                    <form action="<?= site_url('walas/pembinaan/hapus/' . $rp['id']) ?>" method="POST" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus catatan pembinaan ini?')">
+                                        <?= csrf_field() ?>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-1" title="Hapus Catatan Pembinaan">
+                                            <i class="bi bi-trash-fill"></i> Hapus
+                                        </button>
+                                    </form>
+                                <?php else: ?>
+                                    <span class="badge bg-secondary bg-opacity-25 text-muted rounded-pill px-2 py-1" title="Dicatat oleh Admin / Kesiswaan">
+                                        <i class="bi bi-lock-fill me-1"></i>Admin
+                                    </span>
                                 <?php endif; ?>
                             </td>
                         </tr>
@@ -336,7 +375,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             
-            <form action="<?= site_url('walas/pembinaan/simpan') ?>" method="POST" enctype="multipart/form-data">
+            <form action="<?= site_url('walas/pembinaan/simpan') ?>" method="POST" enctype="multipart/form-data" onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span>Menyimpan...';}">
                 <?= csrf_field() ?>
                 
                 <div class="modal-body py-4">
@@ -523,6 +562,10 @@
             container.innerHTML = '<div class="text-center py-4 text-muted">Belum ada catatan pembinaan untuk siswa ini.</div>';
         } else {
             let html = '<div class="d-flex flex-column gap-3">';
+            const csrfName = '<?= csrf_token() ?>';
+            const csrfHash = '<?= csrf_hash() ?>';
+            const baseHapusUrl = '<?= rtrim(site_url('walas/pembinaan/hapus'), '/') ?>/';
+
             list.forEach((item, idx) => {
                 const berkasBtn = item.file_url
                     ? `<a href="${escapeHtml(item.file_url)}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1">
@@ -530,15 +573,29 @@
                        </a>`
                     : `<span class="badge bg-light text-muted border">Tanpa Lampiran Berkas</span>`;
 
+                const dobelBadge = item.is_duplikat
+                    ? `<span class="badge bg-warning text-dark border border-warning rounded-pill px-2"><i class="bi bi-files me-1"></i>Dobel</span>`
+                    : '';
+
+                const hapusBtn = item.can_delete
+                    ? `<form action="${baseHapusUrl}${item.id}" method="POST" class="d-inline ms-2" onsubmit="return confirm('Hapus catatan pembinaan ini?')">
+                           <input type="hidden" name="${csrfName}" value="${csrfHash}">
+                           <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-1" title="Hapus Catatan Ini">
+                               <i class="bi bi-trash-fill me-1"></i>Hapus
+                           </button>
+                       </form>`
+                    : `<span class="badge bg-secondary bg-opacity-25 text-muted rounded-pill px-2 py-1 ms-2" title="Dicatat oleh Admin / Kesiswaan"><i class="bi bi-lock-fill me-1"></i>Dicatat Admin</span>`;
+
                 html += `
                     <div class="p-3 rounded-3 border bg-light">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2 border-bottom">
-                            <div class="d-flex align-items-center gap-2">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
                                 <span class="badge bg-success rounded-pill">#${idx + 1}</span>
                                 <span class="fw-bold text-dark"><i class="bi bi-calendar-event me-1 text-primary"></i>${escapeHtml(item.tanggal_formatted)}</span>
                                 <span class="badge bg-primary bg-opacity-15 text-primary border border-primary px-2 py-1">${escapeHtml(item.jenis_tindakan)}</span>
+                                ${dobelBadge}
                             </div>
-                            <div>${berkasBtn}</div>
+                            <div class="d-flex align-items-center">${berkasBtn}${hapusBtn}</div>
                         </div>
                         <div class="small text-secondary mb-2" style="white-space: pre-line;">${escapeHtml(item.catatan_pembinaan)}</div>
                         <div class="text-end">

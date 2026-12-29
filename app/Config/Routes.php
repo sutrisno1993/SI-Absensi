@@ -78,6 +78,8 @@ $routes->group('admin', ['filter' => ['auth', 'role:admin']], static function ($
     $routes->get('pembinaan', 'AdminController::pembinaan');
     $routes->post('pembinaan/simpan', 'AdminController::simpanPembinaan');
     $routes->get('pembinaan/hapus/(:num)', 'AdminController::hapusPembinaan/$1');
+    $routes->post('pembinaan/hapus/(:num)', 'AdminController::hapusPembinaan/$1');
+    $routes->post('pembinaan/bersihkan-duplikat', 'AdminController::bersihkanDuplikatPembinaan');
 
     // Catatan Keterlambatan Guru & Pengaturan Jam Masuk
     $routes->get('keterlambatan-guru', 'AdminController::keterlambatanGuru');
@@ -150,6 +152,8 @@ $routes->group('walas', ['filter' => ['auth', 'role:walas', 'force_change_pwd']]
     $routes->get('rekap/export-excel', 'WalasController::exportRekapExcel');
     $routes->get('export-rekap-excel', 'WalasController::exportRekapExcel');
     $routes->post('pembinaan/simpan', 'WalasController::simpanPembinaan');
+    $routes->post('pembinaan/hapus/(:num)', 'WalasController::hapusPembinaan/$1');
+    $routes->post('pembinaan/bersihkan-duplikat', 'WalasController::bersihkanDuplikatPembinaan');
     $routes->post('tandai-libur', 'WalasController::tandaiLiburAcara');
     $routes->post('batalkan-libur', 'WalasController::batalkanTandaiLibur');
     

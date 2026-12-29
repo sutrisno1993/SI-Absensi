@@ -36,17 +36,24 @@ class WalasController extends BaseController
      */
     protected function getPembinaanBySiswaMap(int $kelasId): array
     {
-        $allPembinaan = $this->pembinaanModel->getRiwayatPembinaan(null, $kelasId);
+        $rawPembinaan = $this->pembinaanModel->getRiwayatPembinaan(null, $kelasId);
+        $dupInfo      = $this->pembinaanModel->tandaiDuplikat($rawPembinaan);
+        $allPembinaan = $dupInfo['rows'];
+
         $map = [];
         foreach ($allPembinaan as $rp) {
             $sid = (int)$rp['siswa_id'];
+            $isAdminRecord = empty($rp['walas_id']);
             $map[$sid][] = [
                 'id'                => (int)$rp['id'],
                 'tanggal_tindakan'  => $rp['tanggal_tindakan'],
                 'tanggal_formatted' => date('d/m/Y', strtotime($rp['tanggal_tindakan'])),
                 'jenis_tindakan'    => $rp['jenis_tindakan'],
                 'catatan_pembinaan' => $rp['catatan_pembinaan'],
-                'nama_walas'        => $rp['nama_walas'] ?? 'Wali Kelas',
+                'nama_walas'        => $isAdminRecord ? 'Admin / Kesiswaan' : ($rp['nama_walas'] ?? 'Wali Kelas'),
+                'is_admin_record'   => $isAdminRecord,
+                'can_delete'        => ! $isAdminRecord,
+                'is_duplikat'       => (bool)($rp['is_duplikat'] ?? false),
                 'file_bukti'        => $rp['file_bukti'] ?? null,
                 'file_url'          => !empty($rp['file_bukti']) ? base_url('uploads/pembinaan/' . $rp['file_bukti']) : null,
             ];
@@ -83,9 +90,12 @@ class WalasController extends BaseController
         $tahunSekarang = date('Y');
         $rekapBulanIni = $this->absensiModel->getRekapKelas($kelasId, $bulanSekarang, $tahunSekarang);
 
-        // 4. Riwayat pembinaan kelas & mapping per siswa
-        $riwayatPembinaan = $this->pembinaanModel->getRiwayatPembinaan(null, $kelasId);
-        $pembinaanBySiswa = $this->getPembinaanBySiswaMap($kelasId);
+        // 4. Riwayat pembinaan kelas, deteksi duplikat & mapping per siswa
+        $riwayatRaw              = $this->pembinaanModel->getRiwayatPembinaan(null, $kelasId);
+        $dupInfo                 = $this->pembinaanModel->tandaiDuplikat($riwayatRaw);
+        $riwayatPembinaan        = $dupInfo['rows'];
+        $totalDuplikatPembinaan  = $dupInfo['total_duplikat'];
+        $pembinaanBySiswa        = $this->getPembinaanBySiswaMap($kelasId);
 
         // 5. Daftar seluruh siswa aktif untuk dropdown form bina siswa
         $daftarSiswa = $this->siswaModel->getSiswaAktifByKelas($kelasId);
@@ -94,16 +104,17 @@ class WalasController extends BaseController
         $tanggalKelewat = $this->absensiModel->getTanggalKelewatKelas($kelasId);
 
         return view('walas/dashboard', [
-            'title'                 => 'Dashboard Wali Kelas',
-            'kelas'                 => $kelas,
-            'siswaBermasalah'       => $siswaBermasalahAlpa,
-            'siswaTerlambatBina'    => $siswaTerlambatBina,
-            'siswaTerlambatLapor'   => $siswaTerlambatLapor,
-            'rekapBulanIni'         => $rekapBulanIni,
-            'riwayatPembinaan'      => $riwayatPembinaan,
-            'pembinaanBySiswa'      => $pembinaanBySiswa,
-            'daftarSiswa'           => $daftarSiswa,
-            'tanggalKelewat'        => $tanggalKelewat,
+            'title'                  => 'Dashboard Wali Kelas',
+            'kelas'                  => $kelas,
+            'siswaBermasalah'        => $siswaBermasalahAlpa,
+            'siswaTerlambatBina'     => $siswaTerlambatBina,
+            'siswaTerlambatLapor'    => $siswaTerlambatLapor,
+            'rekapBulanIni'          => $rekapBulanIni,
+            'riwayatPembinaan'       => $riwayatPembinaan,
+            'totalDuplikatPembinaan' => $totalDuplikatPembinaan,
+            'pembinaanBySiswa'       => $pembinaanBySiswa,
+            'daftarSiswa'            => $daftarSiswa,
+            'tanggalKelewat'         => $tanggalKelewat,
         ]);
     }
 
@@ -308,12 +319,19 @@ class WalasController extends BaseController
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $siswaId = (int)$this->request->getPost('siswa_id');
+        $siswaId       = (int)$this->request->getPost('siswa_id');
+        $tanggal       = (string)$this->request->getPost('tanggal_tindakan');
+        $jenisTindakan = trim((string)$this->request->getPost('jenis_tindakan'));
 
         // Pastikan siswa yang dipilih berada di kelas walas ini
         $siswa = $this->siswaModel->where('id', $siswaId)->where('kelas_id', $kelas['id'])->first();
         if (! $siswa) {
             return redirect()->back()->withInput()->with('error', 'Siswa yang dipilih bukan anggota kelas yang Anda ampu.');
+        }
+
+        // Proteksi anti-dobel: tolak jika siswa + tanggal + jenis tindakan sama sudah tercatat
+        if ($this->pembinaanModel->isDuplikat($siswaId, $tanggal, $jenisTindakan)) {
+            return redirect()->back()->withInput()->with('error', 'Catatan pembinaan dengan jenis tindakan dan tanggal yang sama untuk siswa ' . $siswa['nama_siswa'] . ' sudah tercatat (mencegah data dobel).');
         }
 
         // Penanganan upload berkas bukti
@@ -326,10 +344,10 @@ class WalasController extends BaseController
         }
 
         $data = [
-            'tanggal_tindakan'  => $this->request->getPost('tanggal_tindakan'),
+            'tanggal_tindakan'  => $tanggal,
             'siswa_id'          => $siswaId,
             'walas_id'          => $walasId,
-            'jenis_tindakan'    => $this->request->getPost('jenis_tindakan'),
+            'jenis_tindakan'    => $jenisTindakan,
             'catatan_pembinaan' => trim($this->request->getPost('catatan_pembinaan')),
             'file_bukti'        => $namaFileBukti,
         ];
@@ -337,6 +355,73 @@ class WalasController extends BaseController
         $this->pembinaanModel->insert($data);
 
         return redirect()->to('/walas')->with('success', 'Data pembinaan untuk siswa ' . $siswa['nama_siswa'] . ' berhasil disimpan!');
+    }
+
+    /**
+     * Hapus catatan pembinaan oleh Wali Kelas (khusus siswa di kelasnya, tidak boleh menghapus catatan buatan Admin)
+     */
+    public function hapusPembinaan($id)
+    {
+        $walasId = (int)$this->session->get('ref_id');
+        $kelas   = $this->kelasModel->getKelasByWalas($walasId);
+
+        if (! $kelas) {
+            return redirect()->to('/walas')->with('error', 'Anda tidak memiliki kelas ampu.');
+        }
+
+        $pembinaan = $this->pembinaanModel->find((int)$id);
+        if (! $pembinaan) {
+            return redirect()->back()->with('error', 'Catatan pembinaan tidak ditemukan.');
+        }
+
+        // Pastikan siswa milik kelas walas ini
+        $siswa = $this->siswaModel->where('id', (int)$pembinaan['siswa_id'])
+            ->where('kelas_id', (int)$kelas['id'])
+            ->first();
+        if (! $siswa) {
+            return redirect()->back()->with('error', 'Anda tidak berhak menghapus catatan pembinaan kelas lain.');
+        }
+
+        // Lindungi catatan pembinaan buatan Admin (walas_id IS NULL)
+        if (empty($pembinaan['walas_id'])) {
+            return redirect()->back()->with('error', 'Catatan pembinaan yang dicatat oleh Admin / Kesiswaan hanya dapat dihapus oleh Admin.');
+        }
+
+        if (! empty($pembinaan['file_bukti'])) {
+            $stillUsed = $this->pembinaanModel->where('file_bukti', $pembinaan['file_bukti'])
+                ->where('id !=', (int)$id)
+                ->countAllResults();
+            if ($stillUsed === 0) {
+                $path = FCPATH . 'uploads/pembinaan/' . $pembinaan['file_bukti'];
+                if (is_file($path)) {
+                    @unlink($path);
+                }
+            }
+        }
+
+        $this->pembinaanModel->delete((int)$id);
+        return redirect()->back()->with('success', 'Catatan pembinaan berhasil dihapus.');
+    }
+
+    /**
+     * Bersihkan seluruh catatan pembinaan dobel di kelas binaan Wali Kelas (melindungi catatan Admin)
+     */
+    public function bersihkanDuplikatPembinaan()
+    {
+        $walasId = (int)$this->session->get('ref_id');
+        $kelas   = $this->kelasModel->getKelasByWalas($walasId);
+
+        if (! $kelas) {
+            return redirect()->to('/walas')->with('error', 'Anda tidak memiliki kelas ampu.');
+        }
+
+        $result = $this->pembinaanModel->bersihkanDuplikat((int)$kelas['id'], true);
+
+        if ($result['deleted'] > 0) {
+            return redirect()->back()->with('success', "Berhasil membersihkan {$result['deleted']} catatan pembinaan dobel di kelas {$kelas['nama_kelas']} (1 catatan terbaik di tiap grup tetap dipertahankan).");
+        }
+
+        return redirect()->back()->with('info', 'Tidak ditemukan catatan pembinaan dobel yang dapat dibersihkan di kelas Anda.');
     }
 
     /**
