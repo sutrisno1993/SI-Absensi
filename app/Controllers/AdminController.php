@@ -429,6 +429,13 @@ class AdminController extends BaseController
             'status' => $newStatus,
         ]);
 
+        (new \App\Libraries\LmsSyncService())->pushStudentStatus([[
+            'siswa_id'       => (int) $id,
+            'status_siswa'   => \App\Libraries\LmsSyncService::mapLocalMutasiToLmsStatus($newStatus, $siswa['alasan_nonaktif'] ?? null),
+            'tanggal_keluar' => $newStatus === 'Nonaktif' ? ($siswa['tanggal_nonaktif'] ?: date('Y-m-d')) : null,
+            'alasan_keluar'  => $newStatus === 'Nonaktif' ? ($siswa['catatan_nonaktif'] ?: ($siswa['alasan_nonaktif'] ?? null)) : null,
+        ]]);
+
         $pesan = ($newStatus === 'Nonaktif')
             ? "Siswa {$siswa['nama_siswa']} berhasil di-nonaktifkan (tidak akan muncul di daftar presensi murid/kelas)."
             : "Siswa {$siswa['nama_siswa']} berhasil di-aktifkan kembali.";
@@ -479,6 +486,13 @@ class AdminController extends BaseController
             'catatan_nonaktif'    => $catatan,
             'file_surat_nonaktif' => $fileName,
         ]);
+
+        (new \App\Libraries\LmsSyncService())->pushStudentStatus([[
+            'siswa_id'       => (int) $siswa['id'],
+            'status_siswa'   => \App\Libraries\LmsSyncService::mapLocalMutasiToLmsStatus('Nonaktif', $alasan),
+            'tanggal_keluar' => $tanggal,
+            'alasan_keluar'  => $catatan ?: $alasan,
+        ]]);
 
         $alasanText = ucwords(str_replace('_', ' ', $alasan));
         return redirect()->back()->with('success', "Siswa \"{$siswa['nama_siswa']}\" berhasil dinyatakan {$alasanText} (Status: Nonaktif).");
@@ -1451,7 +1465,20 @@ class AdminController extends BaseController
             'file_bukti'        => $namaFileBukti,
         ];
 
-        $this->pembinaanModel->insert($data);
+        $pembinaanId = (int) $this->pembinaanModel->insert($data);
+
+        if ($pembinaanId > 0) {
+            (new \App\Libraries\LmsSyncService())->pushPembinaan([[
+                'external_ref'     => 'SIABSEN-PEMBINAAN-' . $pembinaanId,
+                'siswa_id'         => $siswaId,
+                'kategori_kasus'   => 'PEMBINAAN',
+                'kasus_detail'     => $data['catatan_pembinaan'],
+                'tipe_tindakan'    => $data['jenis_tindakan'] ?: 'Pembinaan',
+                'tanggal_tindakan' => $data['tanggal_tindakan'] ?: date('Y-m-d'),
+                'keterangan'       => $data['catatan_pembinaan'],
+                'tindakan_lanjut'  => null,
+            ]]);
+        }
 
         $redirectTo = $this->request->getPost('redirect_to') ?: '/admin/pembinaan';
         return redirect()->to($redirectTo)->with('success', 'Catatan pembinaan siswa berhasil disimpan!');

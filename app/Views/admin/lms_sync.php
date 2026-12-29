@@ -23,6 +23,12 @@
                 <i class="bi bi-arrow-repeat me-1"></i> Kirim Ulang yang Gagal (<?= (int) ($summary['failed'] + $summary['pending']) ?>)
             </button>
         </form>
+        <form action="<?= site_url('admin/lms-sync/sync-historical') ?>" method="POST" class="d-inline" onsubmit="return confirm('Kirim data historis siswa Nonaktif & seluruh catatan Pembinaan ke LMS cabang <?= esc($config->branch) ?>?')">
+            <?= csrf_field() ?>
+            <button type="submit" class="btn btn-outline-primary fw-semibold rounded-pill px-4 shadow-sm" <?= $config->isConfigured() ? '' : 'disabled' ?>>
+                <i class="bi bi-clock-history me-1"></i> Sync Historis Status &amp; Pembinaan
+            </button>
+        </form>
     </div>
 </div>
 

@@ -919,6 +919,10 @@
                             <i class="bi bi-shield-exclamation"></i>
                             <span>Riwayat Pembinaan</span>
                         </a>
+                        <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/lms-sync') ? 'active' : '' ?>" href="<?= site_url('admin/lms-sync') ?>">
+                            <i class="bi bi-arrow-left-right"></i>
+                            <span>Integrasi LMS</span>
+                        </a>
 
                         <div class="nav-category">Laporan & Analisis</div>
                         <a class="sidebar-link <?= str_starts_with(uri_string(), 'admin/keterlambatan-siswa') ? 'active' : '' ?>" href="<?= site_url('admin/keterlambatan-siswa') ?>">

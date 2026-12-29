@@ -37,7 +37,7 @@ class AddLmsSyncLogsAndEnsureNis extends Migration
             ],
             'tipe' => [
                 'type'       => 'ENUM',
-                'constraint' => ['ATTENDANCE', 'LATE', 'MASTER'],
+                'constraint' => ['ATTENDANCE', 'LATE', 'MASTER', 'STUDENT_STATUS', 'PEMBINAAN'],
                 'default'    => 'ATTENDANCE',
             ],
             'payload_json' => [

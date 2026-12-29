@@ -39,7 +39,7 @@ class LmsSyncLogModel extends Model
     public function getFailedLogs(int $limit = 100): array
     {
         return $this->whereIn('status', ['FAILED', 'PENDING'])
-            ->whereIn('tipe', ['ATTENDANCE', 'LATE'])
+            ->whereIn('tipe', ['ATTENDANCE', 'LATE', 'STUDENT_STATUS', 'PEMBINAAN'])
             ->orderBy('id', 'ASC')
             ->findAll($limit);
     }

@@ -47,6 +47,13 @@ $routes->group('admin', ['filter' => ['auth', 'role:admin']], static function ($
     $routes->post('siswa/import/confirm', 'AdminController::confirmImportSiswa');
     $routes->post('siswa/import/cancel', 'AdminController::cancelImportSiswa');
     $routes->get('siswa/import/report/(:segment)/(:alpha)', 'AdminController::downloadImportSiswaReport/$1/$2');
+
+    // Integrasi & Sinkronisasi LMS
+    $routes->get('lms-sync', 'LmsSyncController::index');
+    $routes->post('lms-sync/pull-master', 'LmsSyncController::pullMaster');
+    $routes->post('lms-sync/retry-failed', 'LmsSyncController::retryFailed');
+    $routes->post('lms-sync/retry/(:num)', 'LmsSyncController::retryOne/$1');
+    $routes->post('lms-sync/sync-historical', 'LmsSyncController::syncHistorical');
     $routes->post('siswa/auto-detect-gender', 'AdminController::autoDetectGender');
     $routes->post('siswa/simpan-gender-batch', 'AdminController::simpanGenderBatch');
     

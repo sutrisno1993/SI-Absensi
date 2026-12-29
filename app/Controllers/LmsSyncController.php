@@ -65,4 +65,16 @@ class LmsSyncController extends BaseController
         }
         return redirect()->to('/admin/lms-sync')->with('error', "Log #{$id} masih gagal: " . ($res['message'] ?? 'Error'));
     }
+
+    /**
+     * Kirim data historis Status Siswa (Nonaktif) & Catatan Pembinaan ke LMS
+     */
+    public function syncHistorical()
+    {
+        $res = $this->syncService->pushHistoricalData();
+        if (($res['status'] ?? '') === 'DONE') {
+            return redirect()->to('/admin/lms-sync')->with('success', $res['message']);
+        }
+        return redirect()->to('/admin/lms-sync')->with('error', $res['message'] ?? 'Gagal menjalankan sync historis.');
+    }
 }

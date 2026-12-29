@@ -228,9 +228,11 @@ class PiketController extends BaseController
         try {
             (new \App\Libraries\LmsSyncService())->pushAttendance($tanggal, [[
                 'siswa_id'     => (int)$siswaId,
+                'status'       => 'HADIR',
                 'is_terlambat' => true,
                 'waktu_datang' => $jamMasuk,
-                'keterangan'   => $alasan ?: null,
+                'keterangan'   => $alasan ?: 'Terlambat (Piket)',
+                'force'        => true,
             ]], 'PIKET', 'LATE');
         } catch (\Throwable $e) {
             log_message('error', '[PiketController::simpanSiswaTerlambat LMS Sync] ' . $e->getMessage());

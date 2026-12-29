@@ -5,6 +5,7 @@ namespace App\Libraries;
 use App\Models\GuruModel;
 use App\Models\KelasModel;
 use App\Models\LmsSyncLogModel;
+use App\Models\PembinaanModel;
 use App\Models\RombelSiswaModel;
 use App\Models\SiswaModel;
 use Config\LmsSync;
@@ -70,6 +71,184 @@ class LmsSyncService
             log_message('error', '[LmsSyncService::pushAttendance] ' . $e->getMessage());
             return ['status' => 'FAILED', 'message' => $e->getMessage()];
         }
+    }
+
+    /**
+     * Push perubahan status siswa (AKTIF, DO, MENGUNDURKAN_DIRI, PINDAH_KELUAR, LULUS) ke POST /api/v1/sync-student-status.
+     */
+    public function pushStudentStatus(array $records): array
+    {
+        if (! $this->config->enabled) {
+            return ['status' => 'DISABLED', 'message' => 'Integrasi LMS sedang nonaktif (lms.enabled = false).'];
+        }
+
+        if (empty($records)) {
+            return ['status' => 'SKIPPED', 'message' => 'Tidak ada data status siswa untuk dikirim.'];
+        }
+
+        try {
+            $enriched = $this->enrichStudentStatusRecords($records);
+            $payload = [
+                'branch'  => $this->config->branch,
+                'records' => $enriched,
+            ];
+
+            $logId = (int) $this->logModel->insert([
+                'tanggal'          => date('Y-m-d'),
+                'tipe'             => 'STUDENT_STATUS',
+                'payload_json'     => json_encode($payload, JSON_UNESCAPED_UNICODE),
+                'status'           => 'PENDING',
+                'response_message' => null,
+                'attempts'         => 0,
+                'synced_at'        => null,
+            ]);
+
+            return $this->dispatchSyncLog($logId, $payload);
+        } catch (\Throwable $e) {
+            log_message('error', '[LmsSyncService::pushStudentStatus] ' . $e->getMessage());
+            return ['status' => 'FAILED', 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Push catatan pembinaan/kasus siswa ke POST /api/v1/sync-pembinaan (idempoten via external_ref).
+     */
+    public function pushPembinaan(array $records): array
+    {
+        if (! $this->config->enabled) {
+            return ['status' => 'DISABLED', 'message' => 'Integrasi LMS sedang nonaktif (lms.enabled = false).'];
+        }
+
+        if (empty($records)) {
+            return ['status' => 'SKIPPED', 'message' => 'Tidak ada data pembinaan untuk dikirim.'];
+        }
+
+        try {
+            $enriched = $this->enrichPembinaanRecords($records);
+            $payload = [
+                'branch'  => $this->config->branch,
+                'records' => $enriched,
+            ];
+
+            $logId = (int) $this->logModel->insert([
+                'tanggal'          => date('Y-m-d'),
+                'tipe'             => 'PEMBINAAN',
+                'payload_json'     => json_encode($payload, JSON_UNESCAPED_UNICODE),
+                'status'           => 'PENDING',
+                'response_message' => null,
+                'attempts'         => 0,
+                'synced_at'        => null,
+            ]);
+
+            return $this->dispatchSyncLog($logId, $payload);
+        } catch (\Throwable $e) {
+            log_message('error', '[LmsSyncService::pushPembinaan] ' . $e->getMessage());
+            return ['status' => 'FAILED', 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Sinkronkan data historis siswa non-aktif dan seluruh catatan pembinaan ke LMS (batch per 50).
+     */
+    public function pushHistoricalData(): array
+    {
+        if (! $this->config->isConfigured()) {
+            return [
+                'status'  => 'FAILED',
+                'message' => 'Integrasi LMS belum aktif atau konfigurasi lms.baseUrl / lms.apiToken belum lengkap.',
+            ];
+        }
+
+        $siswaModel     = new SiswaModel();
+        $pembinaanModel = new PembinaanModel();
+
+        $nonaktifRows = $siswaModel->select('siswa.*, kelas.nama_kelas')
+            ->join('kelas', 'kelas.id = siswa.kelas_id', 'left')
+            ->where('siswa.status', 'Nonaktif')
+            ->findAll();
+
+        $statusBatches = 0;
+        $statusSynced  = 0;
+        foreach (array_chunk($nonaktifRows, 50) as $chunk) {
+            $records = [];
+            foreach ($chunk as $s) {
+                $records[] = [
+                    'siswa_id'       => (int) $s['id'],
+                    'nis'            => $s['nis'] ?? null,
+                    'nisn'           => $s['nisn'] ?? null,
+                    'nama_siswa'     => $s['nama_siswa'],
+                    'nama_kelas'     => $s['nama_kelas'] ?? null,
+                    'status_siswa'   => self::mapLocalMutasiToLmsStatus($s['status'], $s['alasan_nonaktif'] ?? null),
+                    'tanggal_keluar' => $s['tanggal_nonaktif'] ?: null,
+                    'alasan_keluar'  => $s['catatan_nonaktif'] ?: ($s['alasan_nonaktif'] ?: null),
+                ];
+            }
+            $res = $this->pushStudentStatus($records);
+            $statusBatches++;
+            if (($res['status'] ?? '') === 'SYNCED') {
+                $statusSynced++;
+            }
+        }
+
+        $pembinaanRows = $pembinaanModel->select('pembinaan.*, s.nis, s.nisn, s.nama_siswa, k.nama_kelas')
+            ->join('siswa s', 's.id = pembinaan.siswa_id', 'inner')
+            ->join('kelas k', 'k.id = s.kelas_id', 'left')
+            ->orderBy('pembinaan.id', 'ASC')
+            ->findAll();
+
+        $pembinaanBatches = 0;
+        $pembinaanSynced  = 0;
+        foreach (array_chunk($pembinaanRows, 50) as $chunk) {
+            $records = [];
+            foreach ($chunk as $p) {
+                $records[] = [
+                    'external_ref'     => 'SIABSEN-PEMBINAAN-' . (int) $p['id'],
+                    'siswa_id'         => (int) $p['siswa_id'],
+                    'nis'              => $p['nis'] ?? null,
+                    'nisn'             => $p['nisn'] ?? null,
+                    'nama_siswa'       => $p['nama_siswa'],
+                    'nama_kelas'       => $p['nama_kelas'] ?? null,
+                    'kategori_kasus'   => 'PEMBINAAN',
+                    'kasus_detail'     => $p['catatan_pembinaan'] ?? null,
+                    'tipe_tindakan'    => $p['jenis_tindakan'] ?: 'Pembinaan Walas',
+                    'tanggal_tindakan' => substr((string) ($p['tanggal_tindakan'] ?: date('Y-m-d')), 0, 10),
+                    'keterangan'       => $p['catatan_pembinaan'] ?? null,
+                    'tindakan_lanjut'  => null,
+                ];
+            }
+            $res = $this->pushPembinaan($records);
+            $pembinaanBatches++;
+            if (($res['status'] ?? '') === 'SYNCED') {
+                $pembinaanSynced++;
+            }
+        }
+
+        return [
+            'status'  => 'DONE',
+            'message' => sprintf(
+                'Sync historis selesai: %d/%d batch Status Siswa (%d data) & %d/%d batch Pembinaan (%d data) berhasil.',
+                $statusSynced,
+                $statusBatches,
+                count($nonaktifRows),
+                $pembinaanSynced,
+                $pembinaanBatches,
+                count($pembinaanRows)
+            ),
+        ];
+    }
+
+    public static function mapLocalMutasiToLmsStatus(string $status, ?string $alasanNonaktif = null): string
+    {
+        if (strcasecmp(trim($status), 'Aktif') === 0) {
+            return 'AKTIF';
+        }
+
+        return match (strtolower(trim((string) $alasanNonaktif))) {
+            'dikeluarkan'       => 'DO',
+            'pindah_sekolah'    => 'PINDAH_KELUAR',
+            'mengundurkan_diri' => 'MENGUNDURKAN_DIRI',
+            default             => 'MENGUNDURKAN_DIRI',
+        };
     }
 
     /**
@@ -313,14 +492,27 @@ class LmsSyncService
                 ? strtoupper((string) $s['jenis_kelamin'])
                 : ($existing['jenis_kelamin'] ?? 'L');
 
+            $statusSiswa = strtoupper(trim((string) ($s['status_siswa'] ?? 'AKTIF')));
+            $isAktifLms  = ($statusSiswa === 'AKTIF');
+
             $payloadSiswa = [
                 'nis'           => $nis ?? ($existing['nis'] ?? null),
                 'nisn'          => $nisn ?? ($existing['nisn'] ?? null),
                 'nama_siswa'    => $namaSiswa,
                 'jenis_kelamin' => $jk,
                 'kelas_id'      => $localKelasId,
-                'status'        => 'Aktif',
+                'status'        => $isAktifLms ? 'Aktif' : 'Nonaktif',
             ];
+
+            if (! $isAktifLms) {
+                $payloadSiswa['alasan_nonaktif'] = match ($statusSiswa) {
+                    'DO'                => 'dikeluarkan',
+                    'PINDAH_KELUAR'     => 'pindah_sekolah',
+                    'MENGUNDURKAN_DIRI' => 'mengundurkan_diri',
+                    default             => ($existing['alasan_nonaktif'] ?? 'lainnya'),
+                };
+                $payloadSiswa['tanggal_nonaktif'] = $existing['tanggal_nonaktif'] ?? date('Y-m-d');
+            }
 
             if ($existing) {
                 $siswaModel->update($existing['id'], $payloadSiswa);
@@ -329,33 +521,20 @@ class LmsSyncService
                 $localSiswaId = (int) $siswaModel->insert($payloadSiswa);
             }
 
-            $activeLocalSiswaIds[] = $localSiswaId;
+            if ($isAktifLms) {
+                $activeLocalSiswaIds[] = $localSiswaId;
+            }
             try {
-                $rombelModel->syncSiswaRombel($localSiswaId, $localKelasId, null, 'Aktif');
+                $rombelModel->syncSiswaRombel($localSiswaId, $localKelasId, null, $isAktifLms ? 'Aktif' : 'Nonaktif');
             } catch (\Throwable $e) {
                 // Jangan gagalkan pull master jika tabel rombel_siswa belum ada di cabang tsb
             }
             $siswaUpserted++;
         }
 
-        // 4. Nonaktifkan siswa yang sudah tidak ada di daftar aktif LMS (TIDAK PERNAH DIHAPUS!)
+        // Sesuai kebijakan: jangan menonaktifkan otomatis siswa lokal yang tidak ketemu di payload LMS.
+        // Hanya siswa dengan status_siswa non-aktif eksplisit dari LMS yang diubah menjadi Nonaktif.
         $nonactivatedCount = 0;
-        if (! empty($activeLocalSiswaIds)) {
-            $missingActive = $siswaModel
-                ->where('status', 'Aktif')
-                ->whereNotIn('id', $activeLocalSiswaIds)
-                ->findAll();
-
-            foreach ($missingActive as $ms) {
-                $siswaModel->update($ms['id'], [
-                    'status'           => 'Nonaktif',
-                    'alasan_nonaktif'  => $ms['alasan_nonaktif'] ?: 'lainnya',
-                    'tanggal_nonaktif' => $ms['tanggal_nonaktif'] ?: date('Y-m-d'),
-                    'catatan_nonaktif' => $ms['catatan_nonaktif'] ?: 'Dinonaktifkan otomatis saat sinkronisasi master LMS.',
-                ]);
-                $nonactivatedCount++;
-            }
-        }
 
         $summaryMsg = "Master LMS ({$remoteBranch}) berhasil disinkronkan: {$guruUpserted} guru, {$kelasUpserted} kelas, {$siswaUpserted} siswa aktif (upsert), {$nonactivatedCount} siswa diubah Nonaktif.";
 
@@ -405,13 +584,21 @@ class LmsSyncService
             return ['status' => 'FAILED', 'message' => $msg, 'log_id' => $logId];
         }
 
-        $url = $this->config->baseUrl . '/api/v1/sync-attendance';
+        $tipeLog = strtoupper((string) ($log['tipe'] ?? 'ATTENDANCE'));
+        $endpoint = match ($tipeLog) {
+            'STUDENT_STATUS' => '/api/v1/sync-student-status',
+            'PEMBINAAN'      => '/api/v1/sync-pembinaan',
+            default          => '/api/v1/sync-attendance',
+        };
+
+        $url = $this->config->baseUrl . $endpoint;
         $res = $this->httpRequest('POST', $url, $payload, $this->config->timeout);
 
         if ($res['ok'] && is_array($res['json']) && ($res['json']['status'] ?? '') === 'SUCCESS') {
             $sum = $res['json']['summary'] ?? [];
             $msg = sprintf(
-                'OK (%s) — synced: %d, locked: %d, unmatched: %d',
+                'OK [%s] (%s) — synced: %d, locked: %d, unmatched: %d',
+                $tipeLog,
                 $res['json']['branch'] ?? $this->config->branch,
                 (int) ($sum['synced'] ?? 0),
                 (int) ($sum['skipped_locked'] ?? 0),
@@ -438,6 +625,79 @@ class LmsSyncService
         ]);
 
         return ['status' => 'FAILED', 'message' => $errMsg, 'log_id' => $logId];
+    }
+
+    /**
+     * Lengkapi payload status siswa dengan nis, nisn, nama_siswa, nama_kelas dari DB lokal.
+     */
+    private function enrichStudentStatusRecords(array $records): array
+    {
+        $siswaMap = $this->loadSiswaIdentityMap($records);
+        $out = [];
+        foreach ($records as $r) {
+            $sid = (int) ($r['siswa_id'] ?? 0);
+            $sInfo = $siswaMap[$sid] ?? [];
+            $out[] = [
+                'nis'            => $r['nis'] ?? ($sInfo['nis'] ?? null),
+                'nisn'           => $r['nisn'] ?? ($sInfo['nisn'] ?? null),
+                'nama_siswa'     => $r['nama_siswa'] ?? ($sInfo['nama_siswa'] ?? null),
+                'nama_kelas'     => $r['nama_kelas'] ?? ($sInfo['nama_kelas'] ?? null),
+                'status_siswa'   => (string) ($r['status_siswa'] ?? 'AKTIF'),
+                'tanggal_keluar' => $r['tanggal_keluar'] ?? null,
+                'alasan_keluar'  => $r['alasan_keluar'] ?? null,
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Lengkapi payload pembinaan dengan nis, nisn, nama_siswa, nama_kelas dari DB lokal.
+     */
+    private function enrichPembinaanRecords(array $records): array
+    {
+        $siswaMap = $this->loadSiswaIdentityMap($records);
+        $out = [];
+        foreach ($records as $r) {
+            $sid = (int) ($r['siswa_id'] ?? 0);
+            $sInfo = $siswaMap[$sid] ?? [];
+            $out[] = [
+                'external_ref'     => $r['external_ref'] ?? null,
+                'nis'              => $r['nis'] ?? ($sInfo['nis'] ?? null),
+                'nisn'             => $r['nisn'] ?? ($sInfo['nisn'] ?? null),
+                'nama_siswa'       => $r['nama_siswa'] ?? ($sInfo['nama_siswa'] ?? null),
+                'nama_kelas'       => $r['nama_kelas'] ?? ($sInfo['nama_kelas'] ?? null),
+                'kategori_kasus'   => $r['kategori_kasus'] ?? 'PEMBINAAN',
+                'kasus_detail'     => $r['kasus_detail'] ?? null,
+                'tipe_tindakan'    => (string) ($r['tipe_tindakan'] ?? 'Pembinaan'),
+                'tanggal_tindakan' => substr((string) ($r['tanggal_tindakan'] ?? date('Y-m-d')), 0, 10),
+                'keterangan'       => $r['keterangan'] ?? null,
+                'tindakan_lanjut'  => $r['tindakan_lanjut'] ?? null,
+            ];
+        }
+        return $out;
+    }
+
+    private function loadSiswaIdentityMap(array $records): array
+    {
+        $siswaIds = [];
+        foreach ($records as $r) {
+            if (! empty($r['siswa_id'])) {
+                $siswaIds[] = (int) $r['siswa_id'];
+            }
+        }
+        if (empty($siswaIds)) {
+            return [];
+        }
+        $siswaModel = new SiswaModel();
+        $rows = $siswaModel->select('siswa.id, siswa.nis, siswa.nisn, siswa.nama_siswa, kelas.nama_kelas')
+            ->join('kelas', 'kelas.id = siswa.kelas_id', 'left')
+            ->whereIn('siswa.id', array_values(array_unique($siswaIds)))
+            ->findAll();
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int) $row['id']] = $row;
+        }
+        return $map;
     }
 
     /**
