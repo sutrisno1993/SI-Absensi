@@ -429,13 +429,6 @@ class AdminController extends BaseController
             'status' => $newStatus,
         ]);
 
-        (new \App\Libraries\LmsSyncService())->pushStudentStatus([[
-            'siswa_id'       => (int) $id,
-            'status_siswa'   => \App\Libraries\LmsSyncService::mapLocalMutasiToLmsStatus($newStatus, $siswa['alasan_nonaktif'] ?? null),
-            'tanggal_keluar' => $newStatus === 'Nonaktif' ? ($siswa['tanggal_nonaktif'] ?: date('Y-m-d')) : null,
-            'alasan_keluar'  => $newStatus === 'Nonaktif' ? ($siswa['catatan_nonaktif'] ?: ($siswa['alasan_nonaktif'] ?? null)) : null,
-        ]]);
-
         $pesan = ($newStatus === 'Nonaktif')
             ? "Siswa {$siswa['nama_siswa']} berhasil di-nonaktifkan (tidak akan muncul di daftar presensi murid/kelas)."
             : "Siswa {$siswa['nama_siswa']} berhasil di-aktifkan kembali.";
@@ -486,13 +479,6 @@ class AdminController extends BaseController
             'catatan_nonaktif'    => $catatan,
             'file_surat_nonaktif' => $fileName,
         ]);
-
-        (new \App\Libraries\LmsSyncService())->pushStudentStatus([[
-            'siswa_id'       => (int) $siswa['id'],
-            'status_siswa'   => \App\Libraries\LmsSyncService::mapLocalMutasiToLmsStatus('Nonaktif', $alasan),
-            'tanggal_keluar' => $tanggal,
-            'alasan_keluar'  => $catatan ?: $alasan,
-        ]]);
 
         $alasanText = ucwords(str_replace('_', ' ', $alasan));
         return redirect()->back()->with('success', "Siswa \"{$siswa['nama_siswa']}\" berhasil dinyatakan {$alasanText} (Status: Nonaktif).");
@@ -993,7 +979,7 @@ class AdminController extends BaseController
         $periode  = $this->request->getGet('periode') ?: 'all'; // all, hari, minggu, bulan, semester, tahun
         $bulan    = (int)($this->request->getGet('bulan') ?: date('n'));
         $tahun    = (int)($this->request->getGet('tahun') ?: date('Y'));
-        $semester = $this->request->getGet('semester') ?: (date('n') >= 7 ? 'ganjil' : 'genap');
+        $semester = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterSlug();
         $tanggal  = $this->request->getGet('tanggal') ?: date('Y-m-d');
 
         [$startDate, $endDate, $labelPeriode] = $this->absensiModel->resolveDateFilter($periode, $bulan, $tahun, $semester, $tanggal);
@@ -1027,7 +1013,7 @@ class AdminController extends BaseController
         $periode  = $this->request->getGet('periode') ?: 'all';
         $bulan    = (int)($this->request->getGet('bulan') ?: date('n'));
         $tahun    = (int)($this->request->getGet('tahun') ?: date('Y'));
-        $semester = $this->request->getGet('semester') ?: (date('n') >= 7 ? 'ganjil' : 'genap');
+        $semester = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterSlug();
         $tanggal  = $this->request->getGet('tanggal') ?: date('Y-m-d');
 
         [$startDate, $endDate, $labelPeriode] = $this->absensiModel->resolveDateFilter($periode, $bulan, $tahun, $semester, $tanggal);
@@ -1193,7 +1179,7 @@ class AdminController extends BaseController
         $periode  = $this->request->getGet('periode') ?: 'all'; // all, hari, minggu, bulan, semester, tahun
         $bulan    = (int)($this->request->getGet('bulan') ?: date('n'));
         $tahun    = (int)($this->request->getGet('tahun') ?: date('Y'));
-        $semester = $this->request->getGet('semester') ?: (date('n') >= 7 ? 'ganjil' : 'genap');
+        $semester = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterSlug();
         $tanggal  = $this->request->getGet('tanggal') ?: date('Y-m-d');
 
         [$startDate, $endDate, $labelPeriode] = $this->absensiModel->resolveDateFilter($periode, $bulan, $tahun, $semester, $tanggal);
@@ -1233,7 +1219,7 @@ class AdminController extends BaseController
         $periode  = $this->request->getGet('periode') ?: 'all';
         $bulan    = (int)($this->request->getGet('bulan') ?: date('n'));
         $tahun    = (int)($this->request->getGet('tahun') ?: date('Y'));
-        $semester = $this->request->getGet('semester') ?: (date('n') >= 7 ? 'ganjil' : 'genap');
+        $semester = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterSlug();
         $tanggal  = $this->request->getGet('tanggal') ?: date('Y-m-d');
 
         [$startDate, $endDate, $labelPeriode] = $this->absensiModel->resolveDateFilter($periode, $bulan, $tahun, $semester, $tanggal);
@@ -1257,7 +1243,7 @@ class AdminController extends BaseController
         $periode  = $this->request->getGet('periode') ?: 'all';
         $bulan    = (int)($this->request->getGet('bulan') ?: date('n'));
         $tahun    = (int)($this->request->getGet('tahun') ?: date('Y'));
-        $semester = $this->request->getGet('semester') ?: (date('n') >= 7 ? 'ganjil' : 'genap');
+        $semester = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterSlug();
         $tanggal  = $this->request->getGet('tanggal') ?: date('Y-m-d');
 
         [$startDate, $endDate, $labelPeriode] = $this->absensiModel->resolveDateFilter($periode, $bulan, $tahun, $semester, $tanggal);
@@ -1307,7 +1293,7 @@ class AdminController extends BaseController
         $periode  = $this->request->getGet('periode') ?: 'all';
         $bulan    = (int)($this->request->getGet('bulan') ?: date('n'));
         $tahun    = (int)($this->request->getGet('tahun') ?: date('Y'));
-        $semester = $this->request->getGet('semester') ?: (date('n') >= 7 ? 'ganjil' : 'genap');
+        $semester = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterSlug();
         $tanggal  = $this->request->getGet('tanggal') ?: date('Y-m-d');
 
         [$startDate, $endDate, $labelPeriode] = $this->absensiModel->resolveDateFilter($periode, $bulan, $tahun, $semester, $tanggal);
@@ -1324,7 +1310,7 @@ class AdminController extends BaseController
         $periode  = $this->request->getGet('periode') ?: 'all';
         $bulan    = (int)($this->request->getGet('bulan') ?: date('n'));
         $tahun    = (int)($this->request->getGet('tahun') ?: date('Y'));
-        $semester = $this->request->getGet('semester') ?: (date('n') >= 7 ? 'ganjil' : 'genap');
+        $semester = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterSlug();
         $tanggal  = $this->request->getGet('tanggal') ?: date('Y-m-d');
 
         [$startDate, $endDate, $labelPeriode] = $this->absensiModel->resolveDateFilter($periode, $bulan, $tahun, $semester, $tanggal);
@@ -1465,20 +1451,7 @@ class AdminController extends BaseController
             'file_bukti'        => $namaFileBukti,
         ];
 
-        $pembinaanId = (int) $this->pembinaanModel->insert($data);
-
-        if ($pembinaanId > 0) {
-            (new \App\Libraries\LmsSyncService())->pushPembinaan([[
-                'external_ref'     => 'SIABSEN-PEMBINAAN-' . $pembinaanId,
-                'siswa_id'         => $siswaId,
-                'kategori_kasus'   => 'PEMBINAAN',
-                'kasus_detail'     => $data['catatan_pembinaan'],
-                'tipe_tindakan'    => $data['jenis_tindakan'] ?: 'Pembinaan',
-                'tanggal_tindakan' => $data['tanggal_tindakan'] ?: date('Y-m-d'),
-                'keterangan'       => $data['catatan_pembinaan'],
-                'tindakan_lanjut'  => null,
-            ]]);
-        }
+        $this->pembinaanModel->insert($data);
 
         $redirectTo = $this->request->getPost('redirect_to') ?: '/admin/pembinaan';
         return redirect()->to($redirectTo)->with('success', 'Catatan pembinaan siswa berhasil disimpan!');
@@ -1798,7 +1771,7 @@ class AdminController extends BaseController
             $selectedKelasId = (int)$selectedKelas['id'];
         }
 
-        $semester     = $this->request->getGet('semester') ?: (date('n') >= 7 ? '1' : '2');
+        $semester     = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterNumber();
         $tahun        = $this->request->getGet('tahun') ?: date('Y');
         $minAlpa      = (int)($this->request->getGet('min_alpa') ?: 3);
         $minTerlambat = (int)($this->request->getGet('min_terlambat') ?: 3);
@@ -1904,7 +1877,7 @@ class AdminController extends BaseController
             return redirect()->back()->with('error', 'Silakan pilih kelas terlebih dahulu.');
         }
 
-        $semester     = $this->request->getGet('semester') ?: (date('n') >= 7 ? '1' : '2');
+        $semester     = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterNumber();
         $tahun        = $this->request->getGet('tahun') ?: date('Y');
         $minAlpa      = (int)($this->request->getGet('min_alpa') ?: 3);
         $minTerlambat = (int)($this->request->getGet('min_terlambat') ?: 3);

@@ -265,7 +265,7 @@ class PjKelasController extends BaseController
         $periode   = $this->request->getGet('periode') ?: ($this->request->getGet('semester') ? 'semester' : 'bulan');
         $bulan     = (int)($this->request->getGet('bulan') ?: date('n'));
         $tahun     = (int)($this->request->getGet('tahun') ?: date('Y'));
-        $semester  = $this->request->getGet('semester') ?: (date('n') >= 7 ? 'ganjil' : 'genap');
+        $semester  = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterSlug();
         $startDate = $this->request->getGet('start_date') ?: date('Y-m-01');
         $endDate   = $this->request->getGet('end_date') ?: date('Y-m-d');
 

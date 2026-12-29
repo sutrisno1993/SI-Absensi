@@ -267,7 +267,7 @@ class WalasController extends BaseController
         $periode   = $this->request->getGet('periode') ?: ($this->request->getGet('semester') ? 'semester' : 'bulan');
         $bulan     = (int)($this->request->getGet('bulan') ?: date('n'));
         $tahun     = (int)($this->request->getGet('tahun') ?: date('Y'));
-        $semester  = $this->request->getGet('semester') ?: (date('n') >= 7 ? 'ganjil' : 'genap');
+        $semester  = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterSlug();
         $startDate = $this->request->getGet('start_date') ?: date('Y-m-01');
         $endDate   = $this->request->getGet('end_date') ?: date('Y-m-d');
 
@@ -367,24 +367,7 @@ class WalasController extends BaseController
             'file_bukti'        => $namaFileBukti,
         ];
 
-        $pembinaanId = (int) $this->pembinaanModel->insert($data);
-
-        if ($pembinaanId > 0) {
-            try {
-                (new \App\Libraries\LmsSyncService())->pushPembinaan([[
-                    'external_ref'     => 'SIABSEN-PEMBINAAN-' . $pembinaanId,
-                    'siswa_id'         => $siswaId,
-                    'kategori_kasus'   => 'PEMBINAAN',
-                    'kasus_detail'     => $data['catatan_pembinaan'],
-                    'tipe_tindakan'    => $data['jenis_tindakan'] ?: 'Pembinaan Walas',
-                    'tanggal_tindakan' => $data['tanggal_tindakan'] ?: date('Y-m-d'),
-                    'keterangan'       => $data['catatan_pembinaan'],
-                    'tindakan_lanjut'  => null,
-                ]]);
-            } catch (\Throwable $e) {
-                log_message('error', '[WalasController::simpanPembinaan LMS Sync] ' . $e->getMessage());
-            }
-        }
+        $this->pembinaanModel->insert($data);
 
         return redirect()->to('/walas')->with('success', 'Data pembinaan untuk siswa ' . $siswa['nama_siswa'] . ' berhasil disimpan!');
     }
@@ -471,7 +454,7 @@ class WalasController extends BaseController
         $periode   = $this->request->getGet('periode') ?: ($this->request->getGet('semester') ? 'semester' : ($this->request->getGet('bulan') ? 'bulan' : 'all'));
         $bulan     = (int)($this->request->getGet('bulan') ?: date('n'));
         $tahun     = (int)($this->request->getGet('tahun') ?: date('Y'));
-        $semester  = $this->request->getGet('semester') ?: (date('n') >= 7 ? 'ganjil' : 'genap');
+        $semester  = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterSlug();
         $startDate = $this->request->getGet('start_date') ?: date('Y-m-01');
         $endDate   = $this->request->getGet('end_date') ?: date('Y-m-d');
 
@@ -957,17 +940,6 @@ class WalasController extends BaseController
         }
         $this->siswaModel->update($siswa['id'], $updateData);
 
-        try {
-            (new \App\Libraries\LmsSyncService())->pushStudentStatus([[
-                'siswa_id'       => (int) $siswa['id'],
-                'status_siswa'   => \App\Libraries\LmsSyncService::mapLocalMutasiToLmsStatus($newStatus, $siswa['alasan_nonaktif'] ?? null),
-                'tanggal_keluar' => $newStatus === 'Nonaktif' ? ($siswa['tanggal_nonaktif'] ?: date('Y-m-d')) : null,
-                'alasan_keluar'  => $newStatus === 'Nonaktif' ? ($siswa['catatan_nonaktif'] ?: ($siswa['alasan_nonaktif'] ?? null)) : null,
-            ]]);
-        } catch (\Throwable $e) {
-            log_message('error', '[WalasController::toggleStatusSiswa LMS Sync] ' . $e->getMessage());
-        }
-
         $pesan = ($newStatus === 'Nonaktif')
             ? "Siswa \"{$siswa['nama_siswa']}\" berhasil dinonaktifkan. Siswa ini tidak akan muncul lagi di lembar pengisian presensi kelas."
             : "Siswa \"{$siswa['nama_siswa']}\" berhasil diaktifkan kembali dan akan muncul di lembar presensi kelas.";
@@ -1027,17 +999,6 @@ class WalasController extends BaseController
             'catatan_nonaktif'    => $catatan,
             'file_surat_nonaktif' => $fileName,
         ]);
-
-        try {
-            (new \App\Libraries\LmsSyncService())->pushStudentStatus([[
-                'siswa_id'       => (int) $siswa['id'],
-                'status_siswa'   => \App\Libraries\LmsSyncService::mapLocalMutasiToLmsStatus('Nonaktif', $alasan),
-                'tanggal_keluar' => $tanggal,
-                'alasan_keluar'  => $catatan ?: $alasan,
-            ]]);
-        } catch (\Throwable $e) {
-            log_message('error', '[WalasController::nonaktifkanSiswa LMS Sync] ' . $e->getMessage());
-        }
 
         $alasanText = ucwords(str_replace('_', ' ', $alasan));
         return redirect()->back()->with('success', "Siswa \"{$siswa['nama_siswa']}\" berhasil dinyatakan {$alasanText} (Status: Nonaktif).");
@@ -1195,7 +1156,7 @@ class WalasController extends BaseController
 
         $kelasId = (int)$kelas['id'];
 
-        $semester     = $this->request->getGet('semester') ?: (date('n') >= 7 ? '1' : '2');
+        $semester     = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterNumber();
         $tahun        = $this->request->getGet('tahun') ?: date('Y');
         $minAlpa      = (int)($this->request->getGet('min_alpa') ?: 3);
         $minTerlambat = (int)($this->request->getGet('min_terlambat') ?: 3);
@@ -1287,7 +1248,7 @@ class WalasController extends BaseController
         }
 
         $kelasId      = (int)$kelas['id'];
-        $semester     = $this->request->getGet('semester') ?: (date('n') >= 7 ? '1' : '2');
+        $semester     = $this->request->getGet('semester') ?: \App\Models\TahunAjaranModel::getActiveSemesterNumber();
         $tahun        = $this->request->getGet('tahun') ?: date('Y');
         $minAlpa      = (int)($this->request->getGet('min_alpa') ?: 3);
         $minTerlambat = (int)($this->request->getGet('min_terlambat') ?: 3);
