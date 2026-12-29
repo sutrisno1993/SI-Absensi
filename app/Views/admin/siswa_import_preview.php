@@ -53,13 +53,9 @@
                 </button>
             </form>
 
-            <form action="<?= site_url('admin/siswa/import/confirm') ?>" method="POST" class="d-inline" onsubmit="return confirm('Konfirmasi simpan perubahan untuk <?= $cntUpdate ?> siswa dalam 1 transaksi database? Baris tidak ditemukan & konflik akan dilewati.')">
-                <?= csrf_field() ?>
-                <input type="hidden" name="import_token" value="<?= esc($importToken) ?>">
-                <button type="submit" class="btn btn-success fw-semibold px-4 shadow-sm" <?= $cntUpdate === 0 ? 'disabled' : '' ?>>
-                    <i class="bi bi-check2-circle me-1"></i> Konfirmasi &amp; Simpan (<?= $cntUpdate ?> Siswa)
-                </button>
-            </form>
+            <button type="button" class="btn btn-success fw-semibold px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalKonfirmasiImportSiswa" <?= $cntUpdate === 0 ? 'disabled' : '' ?>>
+                <i class="bi bi-check2-circle me-1"></i> Konfirmasi &amp; Simpan (<?= $cntUpdate ?> Siswa)
+            </button>
         <?php else: ?>
             <?php if (! empty($reportToken)): ?>
                 <a href="<?= site_url('admin/siswa/import/report/' . $reportToken . '/xlsx') ?>" class="btn btn-success fw-semibold shadow-sm">
@@ -346,4 +342,38 @@
         </div>
     </div>
 </div>
+
+<?php if ($isPreview && $cntUpdate > 0): ?>
+<!-- Modal Konfirmasi Simpan Import (HTML Bootstrap, tanpa dialog confirm() bawaan browser) -->
+<div class="modal fade" id="modalKonfirmasiImportSiswa" tabindex="-1" aria-labelledby="modalKonfirmasiImportSiswaLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="bg-success text-white rounded-3 p-2">
+                        <i class="bi bi-check2-circle fs-5"></i>
+                    </div>
+                    <h5 class="modal-title fw-bold text-dark" id="modalKonfirmasiImportSiswaLabel">Konfirmasi Simpan Import</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <form action="<?= site_url('admin/siswa/import/confirm') ?>" method="POST">
+                <?= csrf_field() ?>
+                <input type="hidden" name="import_token" value="<?= esc($importToken) ?>">
+                <div class="modal-body py-3">
+                    <p class="mb-0 text-dark">
+                        Konfirmasi simpan perubahan untuk <strong><?= $cntUpdate ?> siswa</strong> dalam 1 transaksi database? Baris tidak ditemukan &amp; konflik akan dilewati.
+                    </p>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light px-4" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-success fw-semibold px-4">
+                        <i class="bi bi-check2-circle me-1"></i> Ya, Simpan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 <?= $this->endSection() ?>
