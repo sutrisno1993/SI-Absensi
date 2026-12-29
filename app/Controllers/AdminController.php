@@ -516,7 +516,7 @@ class AdminController extends BaseController
 
         $rules = [
             'username' => 'required|trim|is_unique[users.username,id,' . ($id ?: 0) . ']',
-            'role'     => 'required|in_list[admin,walas,pj_kelas,guru_piket]',
+            'role'     => 'required|in_list[admin,guru,murid,walas,pj_kelas,guru_piket]',
         ];
 
         if (empty($id)) {
@@ -530,9 +530,9 @@ class AdminController extends BaseController
         $role  = $this->request->getPost('role');
         $refId = null;
 
-        if ($role === 'walas' || $role === 'guru_piket') {
+        if (in_array($role, ['guru', 'walas', 'guru_piket'], true)) {
             $refId = $this->request->getPost('ref_id_guru') ?: null;
-        } elseif ($role === 'pj_kelas') {
+        } elseif (in_array($role, ['murid', 'pj_kelas'], true)) {
             $refId = $this->request->getPost('ref_id_kelas') ?: null;
         }
 

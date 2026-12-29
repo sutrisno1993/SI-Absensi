@@ -39,6 +39,44 @@ Dokumen ini mencatat **setiap perubahan struktur database, migrasi, dan fitur** 
 
 ### 4. Prosedur Deploy ke Production (Fase 1)
 1. **Backup database production** terlebih dahulu (`mysqldump` / Export phpMyAdmin).
-2. Jalankan file **`sql_production/fase_1_master_lms.sql`** melalui phpMyAdmin (tab Import / SQL) atau MySQL CLI.
+2. Jalankan file **`sql_production/fase_1_master_lms.sql`** melalui phpMyAdmin (tab Import / SQL) atau MySQL CLI **SEBELUM** menarik kode baru.
 3. Jalankan `git pull origin main` di server production.
-4. Verifikasi login Admin, Guru (Walas/Piket/Non-Walas), dan Murid (NIS / fallback NISN).
+4. Pastikan folder upload berikut tersedia dan writable (`chmod 755` / `775`):
+   - `public/uploads/siswa/`
+   - `public/uploads/lkpd/`
+   - `public/uploads/pembinaan/`
+   - `public/uploads/mutasi/`
+5. Urutan setup awal oleh Admin setelah deploy:
+   - Cek **Tahun Ajaran Aktif** (`/admin/tahun-ajaran`)
+   - Cek **Data Jurusan** (`/admin/jurusan`) & **Data Kelas** (`/admin/kelas`)
+   - Isi **Mata Pelajaran** (`/admin/mapel`)
+   - Atur **Struktur Mapel & JP Fixed per Kelas** (`/admin/struktur-mapel`)
+   - Lakukan **Plotting Guru Mengajar** (`/admin/plotting`) agar kelas & mapel muncul di akun LMS Guru.
+
+---
+
+## Patch 1.1 — Deteksi & Hapus Pembinaan Dobel (Admin & Wali Kelas)
+- **Tanggal**: 2026-12-29
+- **Perubahan Database**: **TIDAK ADA** (0 migrasi SQL).
+- **Ringkasan Perubahan**:
+  - Deteksi otomatis catatan pembinaan dobel berdasarkan `(siswa_id, tanggal_tindakan, jenis_tindakan)`.
+  - Penanda badge **`Dobel (Nx)`** + tombol **Bersihkan Duplikat** (menyisakan 1 catatan terbaik: prioritas catatan Admin → punya berkas bukti → catatan terpanjang → ID terbaru).
+  - Tombol **Hapus** satuan untuk Wali Kelas di tabel Riwayat & Modal Detail Pembinaan (catatan buatan Admin tetap terkunci & tidak bisa dihapus Walas).
+  - Validasi anti-dobel di server & proteksi anti *double-click* pada tombol simpan pembinaan.
+
+---
+
+## Patch 1.2 — Hardening Production Fase 1 (Tindak Lanjut Celah Runtime)
+- **Tanggal**: 2026-12-29
+- **Perubahan Database**: Opsional jalankan ulang **`sql_production/fase_1_master_lms.sql`** (100% *idempotent*) jika sebelumnya sudah ada data `guru_kelas_mapel` agar otomatis ter-backfill ke tabel `kelas_mapel`.
+- **Perbaikan Celah**:
+  1. **`Admin → Akun Pengguna` (`admin/users.php` & `AdminController::simpanUser`)**: Ditambahkan dukungan penuh untuk role baru **`guru`** dan **`murid`** (badge, relasi nama guru/kelas, dan opsi dropdown tambah akun) sambil tetap kompatibel dengan role lama (`walas`, `guru_piket`, `pj_kelas`).
+  2. **Pesan Info Plotting Kosong di LMS (`app/Views/lms/index.php`)**: Jika seorang guru belum di-plotting Admin pada TA aktif, modal *Mulai Pertemuan KBM* kini menampilkan pemberitahuan yang jelas agar guru menghubungi Admin.
+  3. **Backfill `kelas_mapel` di SQL Production (`sql_production/fase_1_master_lms.sql`)**: Menambahkan query `INSERT IGNORE INTO kelas_mapel` dari `guru_kelas_mapel` existing agar data mapel yang pernah diinput guru sebelum Fase 1 otomatis masuk ke Struktur Mapel & Plotting.
+
+### Checklist Verifikasi Pasca-Deploy Production
+- [ ] Login **Admin** → cek menu *Akun Pengguna*, *Tahun Ajaran*, *Jurusan*, *Kelas*, *Struktur Mapel & JP*, *Plotting Guru Mengajar*, dan *Riwayat Pembinaan*.
+- [ ] Login **Guru (Walas)** → pastikan menu *LMS*, *Wali Kelas*, dan *Piket* muncul sesuai penyematan.
+- [ ] Login **Murid (NISN lama / NIS baru)** → pastikan login berjalan lancar tanpa error kolom `nis`.
+- [ ] Uji hapus pembinaan dobel di Admin & Walas.
+

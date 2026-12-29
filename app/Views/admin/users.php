@@ -41,21 +41,25 @@
                             <td>
                                 <?php if ($u['role'] === 'admin'): ?>
                                     <span class="badge bg-danger bg-opacity-10 text-danger border border-danger">Admin</span>
+                                <?php elseif ($u['role'] === 'guru'): ?>
+                                    <span class="badge bg-success bg-opacity-15 text-success border border-success">Guru</span>
+                                <?php elseif ($u['role'] === 'murid'): ?>
+                                    <span class="badge bg-info bg-opacity-15 text-info border border-info">Murid</span>
                                 <?php elseif ($u['role'] === 'walas'): ?>
-                                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary">Walas</span>
+                                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary">Walas (Legacy)</span>
                                 <?php elseif ($u['role'] === 'guru_piket'): ?>
-                                    <span class="badge bg-warning bg-opacity-20 text-warning-emphasis border border-warning">Guru Piket</span>
+                                    <span class="badge bg-warning bg-opacity-20 text-warning-emphasis border border-warning">Guru Piket (Legacy)</span>
                                 <?php else: ?>
-                                    <span class="badge bg-info bg-opacity-10 text-info border border-info">PJ Kelas</span>
+                                    <span class="badge bg-info bg-opacity-10 text-info border border-info">PJ Kelas (Legacy)</span>
                                 <?php endif; ?>
                             </td>
                             <td>
                                 <?php
-                                if ($u['role'] === 'walas' || $u['role'] === 'guru_piket') {
+                                if (in_array($u['role'], ['guru', 'walas', 'guru_piket'], true)) {
                                     $g = array_filter($guruList, fn($item) => $item['id'] == $u['ref_id']);
                                     $g = reset($g);
                                     echo $g ? '<i class="bi bi-person me-1"></i> Guru: ' . esc($g['nama_guru']) : '<span class="text-muted">-</span>';
-                                } elseif ($u['role'] === 'pj_kelas') {
+                                } elseif (in_array($u['role'], ['murid', 'pj_kelas'], true)) {
                                     $k = array_filter($kelasList, fn($item) => $item['id'] == $u['ref_id']);
                                     $k = reset($k);
                                     echo $k ? '<i class="bi bi-door-open me-1"></i> Kelas: ' . esc($k['nama_kelas']) : '<span class="text-muted">-</span>';
@@ -117,9 +121,11 @@
                         <select class="form-select" id="user_role" name="role" required onchange="handleRoleChange()">
                             <option value="">-- Pilih Role --</option>
                             <option value="admin">Administrator</option>
-                            <option value="walas">Wali Kelas (Walas)</option>
-                            <option value="guru_piket">Guru Piket</option>
-                            <option value="pj_kelas">Penanggung Jawab Kelas (PJ Kelas)</option>
+                            <option value="guru">Guru (Otomatis Ikut Penyematan Walas / Piket)</option>
+                            <option value="murid">Murid / Siswa</option>
+                            <option value="walas">Wali Kelas (Legacy)</option>
+                            <option value="guru_piket">Guru Piket (Legacy)</option>
+                            <option value="pj_kelas">PJ Kelas (Legacy)</option>
                         </select>
                     </div>
 
@@ -175,9 +181,9 @@
         groupGuru.classList.add('d-none');
         groupKelas.classList.add('d-none');
 
-        if (role === 'walas' || role === 'guru_piket') {
+        if (role === 'guru' || role === 'walas' || role === 'guru_piket') {
             groupGuru.classList.remove('d-none');
-        } else if (role === 'pj_kelas') {
+        } else if (role === 'murid' || role === 'pj_kelas') {
             groupKelas.classList.remove('d-none');
         }
     }

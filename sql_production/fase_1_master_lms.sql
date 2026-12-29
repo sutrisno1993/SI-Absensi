@@ -222,6 +222,20 @@ WHERE s.`kelas_id` IS NOT NULL
 
 UPDATE `guru_kelas_mapel` SET `tahun_ajaran_id` = @ta_aktif_id WHERE `tahun_ajaran_id` IS NULL;
 
+-- Backfill kelas_mapel dari data guru_kelas_mapel existing (jika guru pernah input mapel sebelumnya)
+INSERT IGNORE INTO `kelas_mapel` (`tahun_ajaran_id`, `kelas_id`, `mapel_id`, `jp_per_minggu`, `created_at`, `updated_at`)
+SELECT COALESCE(gkm.`tahun_ajaran_id`, @ta_aktif_id), gkm.`kelas_id`, gkm.`mapel_id`,
+       COALESCE(NULLIF(gkm.`jam_per_minggu`, 0), 2), NOW(), NOW()
+FROM `guru_kelas_mapel` gkm;
+
+UPDATE `guru_kelas_mapel` gkm
+JOIN `kelas_mapel` km
+  ON km.`kelas_id` = gkm.`kelas_id`
+ AND km.`mapel_id` = gkm.`mapel_id`
+ AND km.`tahun_ajaran_id` = COALESCE(gkm.`tahun_ajaran_id`, @ta_aktif_id)
+SET gkm.`kelas_mapel_id` = km.`id`
+WHERE gkm.`kelas_mapel_id` IS NULL;
+
 INSERT INTO `guru_penugasan` (`tahun_ajaran_id`, `guru_id`, `jenis_penugasan`, `kelas_id`, `is_active`, `created_at`, `updated_at`)
 SELECT @ta_aktif_id, k.`walas_id`, 'walas', k.`id`, 1, NOW(), NOW()
 FROM `kelas` k

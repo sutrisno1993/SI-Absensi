@@ -35,6 +35,12 @@
                 <?= csrf_field() ?>
                 <div class="modal-body py-4">
                     <!-- 1. Pilih Kelas -->
+                    <?php if (empty($kelasList)): ?>
+                        <div class="alert alert-warning small rounded-3 mb-3">
+                            <i class="bi bi-info-circle-fill me-1"></i>
+                            Belum ada kelas yang di-plotting untuk Anda pada Tahun Ajaran aktif. Silakan hubungi <strong>Admin</strong> untuk mengisi <em>Struktur Mapel &amp; Plotting Guru Mengajar</em>.
+                        </div>
+                    <?php endif; ?>
                     <div class="mb-3">
                         <label for="select_kelas_id" class="form-label small fw-semibold text-secondary">Pilih Kelas <span class="text-danger">*</span></label>
                         <select class="form-select" id="select_kelas_id" name="kelas_id" required onchange="muatMapelKelas(this.value)">
