@@ -170,16 +170,16 @@
                 <div class="modal-body py-4">
                     <div class="row g-3">
                         <div class="col-md-4">
-                            <label for="siswa_nis" class="form-label small fw-semibold text-secondary">NIS <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="siswa_nis" name="nis" required placeholder="Contoh: 20260001">
+                            <label for="siswa_nis" class="form-label small fw-semibold text-secondary">NIS <span class="text-muted">(Opsional / Sync LMS)</span></label>
+                            <input type="text" class="form-control" id="siswa_nis" name="nis" placeholder="Contoh: 20260001">
                         </div>
                         <div class="col-md-4">
                             <label for="siswa_nisn" class="form-label small fw-semibold text-secondary">NISN <span class="text-muted">(Opsional)</span></label>
                             <input type="text" class="form-control" id="siswa_nisn" name="nisn" placeholder="Opsional">
                         </div>
                         <div class="col-md-4">
-                            <label for="siswa_tahun_masuk" class="form-label small fw-semibold text-secondary">Tahun Masuk <span class="text-danger">*</span></label>
-                            <input type="number" class="form-control" id="siswa_tahun_masuk" name="tahun_masuk" required value="<?= date('Y') ?>" min="2015" max="2100">
+                            <label for="siswa_tahun_masuk" class="form-label small fw-semibold text-secondary">Tahun Masuk <span class="text-muted">(Opsional)</span></label>
+                            <input type="number" class="form-control" id="siswa_tahun_masuk" name="tahun_masuk" value="<?= date('Y') ?>" min="2015" max="2100">
                         </div>
                         <div class="col-md-8">
                             <label for="siswa_nama" class="form-label small fw-semibold text-secondary">Nama Lengkap Siswa <span class="text-danger">*</span></label>

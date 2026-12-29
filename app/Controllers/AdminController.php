@@ -293,22 +293,27 @@ class AdminController extends BaseController
     public function simpanSiswa()
     {
         $id         = (int)$this->request->getPost('id');
-        $nis        = trim((string)$this->request->getPost('nis'));
+        $nis        = trim((string)$this->request->getPost('nis')) ?: null;
         $nisn       = trim((string)$this->request->getPost('nisn')) ?: null;
         $status     = $this->request->getPost('status') ?: 'Aktif';
-        $tahunMasuk = (int)$this->request->getPost('tahun_masuk');
+        $tahunMasukRaw = trim((string)$this->request->getPost('tahun_masuk'));
+        $tahunMasuk = $tahunMasukRaw !== '' ? (int)$tahunMasukRaw : null;
 
-        // Validasi: hanya NIS, Nama Siswa, Tahun Masuk, Jenis Kelamin (+ Kelas) yang wajib
+        // Validasi: NIS & NISN opsional (unik jika diisi) agar siswa lama tanpa NIS tetap bisa diedit/simpan
         $rules = [
-            'nis'           => 'required|trim|is_unique[siswa.nis,id,' . ($id ?: 0) . ']',
             'nama_siswa'    => 'required|trim',
-            'tahun_masuk'   => 'required|integer|greater_than_equal_to[2015]|less_than_equal_to[2100]',
             'jenis_kelamin' => 'required|in_list[L,P]',
             'kelas_id'      => 'required|is_natural_no_zero',
             'status'        => 'permit_empty|in_list[Aktif,Nonaktif]',
         ];
+        if (! empty($nis)) {
+            $rules['nis'] = 'trim|is_unique[siswa.nis,id,' . ($id ?: 0) . ']';
+        }
         if (! empty($nisn)) {
             $rules['nisn'] = 'trim|is_unique[siswa.nisn,id,' . ($id ?: 0) . ']';
+        }
+        if ($tahunMasuk !== null) {
+            $rules['tahun_masuk'] = 'integer|greater_than_equal_to[2015]|less_than_equal_to[2100]';
         }
 
         if (! $this->validate($rules)) {
