@@ -44,6 +44,9 @@ $routes->group('admin', ['filter' => ['auth', 'role:admin']], static function ($
     $routes->get('siswa/download-template', 'AdminController::downloadTemplateSiswa');
     $routes->get('siswa/export-excel', 'AdminController::exportMasterSiswaExcel');
     $routes->post('siswa/import', 'AdminController::importSiswa');
+    $routes->post('siswa/import/confirm', 'AdminController::confirmImportSiswa');
+    $routes->post('siswa/import/cancel', 'AdminController::cancelImportSiswa');
+    $routes->get('siswa/import/report/(:segment)/(:alpha)', 'AdminController::downloadImportSiswaReport/$1/$2');
     $routes->post('siswa/auto-detect-gender', 'AdminController::autoDetectGender');
     $routes->post('siswa/simpan-gender-batch', 'AdminController::simpanGenderBatch');
     

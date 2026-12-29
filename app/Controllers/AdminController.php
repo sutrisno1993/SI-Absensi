@@ -679,228 +679,161 @@ class AdminController extends BaseController
     }
 
     /**
-     * Proses Import / Upsert Siswa dari Excel (.xlsx, .xls, .csv)
-     * Mendukung:
-     * - Template baru (NIS, NISN, Nama Siswa, Nama Kelas, L/P, Tahun Masuk)
-     * - Template lama (NISN, Nama Siswa, Nama Kelas, L/P)
-     * - File hasil Export Excel SI-Absensi / LMS (header otomatis terdeteksi di baris 1..10)
-     * Pencocokan Upsert: NIS -> NISN -> Nama Siswa + Kelas (TIDAK menghapus data / riwayat absensi).
+     * Direktori sementara untuk file preview & laporan hasil import siswa
+     */
+    protected function getTmpImportDir(): string
+    {
+        $dir = WRITEPATH . 'uploads' . DIRECTORY_SEPARATOR . 'tmp_import' . DIRECTORY_SEPARATOR;
+        if (! is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        // Bersihkan file sementara yang lebih tua dari 24 jam
+        foreach (glob($dir . '*') ?: [] as $oldFile) {
+            if (is_file($oldFile) && filemtime($oldFile) < (time() - 86400)) {
+                @unlink($oldFile);
+            }
+        }
+
+        return $dir;
+    }
+
+    /**
+     * Langkah 1 Import Siswa: Upload berkas & tampilkan Preview (Dry-Run) sebelum disimpan.
+     * Import bersifat STRICT UPDATE-ONLY (tidak membuat siswa baru / kelas baru).
      */
     public function importSiswa()
     {
         $file = $this->request->getFile('file_excel');
 
         if (! $file || ! $file->isValid()) {
-            return redirect()->back()->with('error', 'Silakan pilih berkas Excel yang valid.');
+            return redirect()->to('/admin/siswa')->with('error', 'Silakan pilih berkas Excel yang valid.');
         }
 
         $ext = strtolower($file->getClientExtension());
         if (! in_array($ext, ['xlsx', 'xls', 'csv'], true)) {
-            return redirect()->back()->with('error', 'Format berkas harus .xlsx, .xls, atau .csv');
+            return redirect()->to('/admin/siswa')->with('error', 'Format berkas harus .xlsx, .xls, atau .csv');
         }
 
         try {
-            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->getTempName());
-            $sheet = $spreadsheet->getActiveSheet();
-            $rows = $sheet->toArray(null, true, true, true);
+            $tmpDir   = $this->getTmpImportDir();
+            $token    = bin2hex(random_bytes(16));
+            $fileName = 'import_' . $token . '.' . $ext;
+            $file->move($tmpDir, $fileName);
+            $fullPath = $tmpDir . $fileName;
 
-            // 1. Deteksi baris header & peta kolom secara dinamis (baris 1..10)
-            $headerRowIdx = 1;
-            $colMap = [];
-            foreach ($rows as $rIdx => $rData) {
-                if ($rIdx > 10) {
-                    break;
-                }
-                $foundMap = [];
-                foreach ($rData as $colLetter => $val) {
-                    $h = strtolower(trim(preg_replace('/\s+/', ' ', (string) ($val ?? ''))));
-                    if ($h === '') {
-                        continue;
-                    }
-                    if ($h === 'nis') {
-                        $foundMap['nis'] = $colLetter;
-                    } elseif ($h === 'nisn') {
-                        $foundMap['nisn'] = $colLetter;
-                    } elseif (in_array($h, ['nama siswa', 'nama lengkap siswa', 'nama_siswa', 'nama'], true)) {
-                        $foundMap['nama_siswa'] = $colLetter;
-                    } elseif (in_array($h, ['nama kelas', 'kelas', 'nama_kelas', 'rombel'], true)) {
-                        $foundMap['nama_kelas'] = $colLetter;
-                    } elseif (str_contains($h, 'kelamin') || in_array($h, ['l/p', 'jk', 'gender', 'jenis_kelamin'], true)) {
-                        $foundMap['jenis_kelamin'] = $colLetter;
-                    } elseif (in_array($h, ['tahun masuk', 'tahun_masuk', 'angkatan'], true)) {
-                        $foundMap['tahun_masuk'] = $colLetter;
-                    } elseif ($h === 'status') {
-                        $foundMap['status'] = $colLetter;
-                    } elseif ($h === 'email') {
-                        $foundMap['email'] = $colLetter;
-                    } elseif (in_array($h, ['no. hp siswa', 'no hp siswa', 'no_hp_siswa', 'hp siswa'], true)) {
-                        $foundMap['no_hp_siswa'] = $colLetter;
-                    } elseif (in_array($h, ['nama orang tua', 'nama ortu', 'nama_ortu'], true)) {
-                        $foundMap['nama_ortu'] = $colLetter;
-                    } elseif (in_array($h, ['no. wa ortu', 'no wa ortu', 'no_wa_ortu', 'wa ortu'], true)) {
-                        $foundMap['no_wa_ortu'] = $colLetter;
-                    }
-                }
-                if (isset($foundMap['nama_siswa']) && (isset($foundMap['nama_kelas']) || isset($foundMap['nis']) || isset($foundMap['nisn']))) {
-                    $headerRowIdx = (int) $rIdx;
-                    $colMap = $foundMap;
-                    break;
-                }
-            }
+            $service = new \App\Services\SiswaImportService();
+            $preview = $service->previewFile($fullPath);
 
-            // Fallback ke format template lama (A=NISN, B=Nama, C=Kelas, D=L/P) jika header tidak dikenali
-            if (empty($colMap)) {
-                $headerRowIdx = 1;
-                $colMap = [
-                    'nisn'          => 'A',
-                    'nama_siswa'    => 'B',
-                    'nama_kelas'    => 'C',
-                    'jenis_kelamin' => 'D',
-                ];
-            }
+            session()->set('siswa_import_meta_' . $token, [
+                'file_path'     => $fullPath,
+                'original_name' => $file->getClientName(),
+                'uploaded_at'   => date('Y-m-d H:i:s'),
+            ]);
 
-            $imported = 0;
-            $updated  = 0;
-            $skipped  = 0;
-
-            // Cache kelas untuk efisiensi
-            $kelasList = $this->kelasModel->findAll();
-            $kelasMap = [];
-            foreach ($kelasList as $k) {
-                $kelasMap[strtoupper(trim($k['nama_kelas']))] = (int)$k['id'];
-            }
-
-            $rombelModel = new \App\Models\RombelSiswaModel();
-
-            foreach ($rows as $idx => $row) {
-                if ((int) $idx <= $headerRowIdx) {
-                    continue;
-                }
-
-                $nis        = isset($colMap['nis']) ? trim((string) ($row[$colMap['nis']] ?? '')) : '';
-                $nisn       = isset($colMap['nisn']) ? trim((string) ($row[$colMap['nisn']] ?? '')) : '';
-                $namaSiswa  = isset($colMap['nama_siswa']) ? trim((string) ($row[$colMap['nama_siswa']] ?? '')) : '';
-                $namaKelas  = isset($colMap['nama_kelas']) ? trim((string) ($row[$colMap['nama_kelas']] ?? '')) : '';
-                $rawGender  = isset($colMap['jenis_kelamin']) ? strtoupper(trim((string) ($row[$colMap['jenis_kelamin']] ?? ''))) : '';
-                $rawTahun   = isset($colMap['tahun_masuk']) ? trim((string) ($row[$colMap['tahun_masuk']] ?? '')) : '';
-                $rawStatus  = isset($colMap['status']) ? trim((string) ($row[$colMap['status']] ?? '')) : '';
-
-                $nis  = ($nis !== '' && $nis !== '-') ? $nis : null;
-                $nisn = ($nisn !== '' && $nisn !== '-') ? $nisn : null;
-
-                if (empty($namaSiswa) || (empty($nis) && empty($nisn) && empty($namaKelas))) {
-                    $skipped++;
-                    continue;
-                }
-
-                // Normalisasi Jenis Kelamin (L/P)
-                if (in_array($rawGender, ['L', 'LAKI-LAKI', 'LAKI - LAKI', 'PRIA', 'M', 'MALE'], true) || str_starts_with($rawGender, 'LAK')) {
-                    $gender = 'L';
-                } elseif (in_array($rawGender, ['P', 'PEREMPUAN', 'WANITA', 'F', 'FEMALE'], true) || str_starts_with($rawGender, 'PER')) {
-                    $gender = 'P';
-                } else {
-                    $gender = $this->siswaModel->guessGenderByName($namaSiswa);
-                }
-
-                // Cari ID Kelas atau buat jika belum ada
-                $normalizedKelas = strtoupper($namaKelas);
-                if (! empty($namaKelas) && isset($kelasMap[$normalizedKelas])) {
-                    $kelasId = $kelasMap[$normalizedKelas];
-                } elseif (! empty($namaKelas)) {
-                    $newKelasId = $this->kelasModel->insert([
-                        'nama_kelas' => $namaKelas,
-                        'shift'      => 'Pagi',
-                        'walas_id'   => null,
-                    ]);
-                    $kelasMap[$normalizedKelas] = (int)$newKelasId;
-                    $kelasId = (int)$newKelasId;
-                } else {
-                    $skipped++;
-                    continue;
-                }
-
-                // Pencocokan Upsert cerdas: NIS -> NISN -> Nama Siswa + Kelas
-                $existing = null;
-                if ($nis !== null) {
-                    $existing = $this->siswaModel->where('nis', $nis)->first();
-                }
-                if (! $existing && $nisn !== null) {
-                    $existing = $this->siswaModel->where('nisn', $nisn)->first();
-                }
-                if (! $existing) {
-                    $existing = $this->siswaModel
-                        ->where('kelas_id', $kelasId)
-                        ->where('nama_siswa', $namaSiswa)
-                        ->first();
-                }
-
-                $statusVal = in_array(ucfirst(strtolower($rawStatus)), ['Aktif', 'Nonaktif'], true)
-                    ? ucfirst(strtolower($rawStatus))
-                    : ($existing['status'] ?? 'Aktif');
-
-                $tahunVal = (is_numeric($rawTahun) && (int)$rawTahun >= 2015 && (int)$rawTahun <= 2100)
-                    ? (int)$rawTahun
-                    : ($existing['tahun_masuk'] ?? null);
-
-                $payload = [
-                    'nis'           => $nis ?? ($existing['nis'] ?? null),
-                    'nisn'          => $nisn ?? ($existing['nisn'] ?? null),
-                    'nama_siswa'    => $namaSiswa,
-                    'kelas_id'      => $kelasId,
-                    'jenis_kelamin' => (! empty($rawGender) || empty($existing['jenis_kelamin'])) ? $gender : $existing['jenis_kelamin'],
-                    'tahun_masuk'   => $tahunVal,
-                    'status'        => $statusVal,
-                ];
-
-                foreach (['email', 'no_hp_siswa', 'nama_ortu', 'no_wa_ortu'] as $optField) {
-                    if (isset($colMap[$optField])) {
-                        $v = trim((string) ($row[$colMap[$optField]] ?? ''));
-                        if ($v !== '' && $v !== '-') {
-                            $payload[$optField] = $v;
-                        }
-                    }
-                }
-
-                if ($existing) {
-                    $this->siswaModel->update($existing['id'], $payload);
-                    $siswaId = (int)$existing['id'];
-                    $updated++;
-                } else {
-                    $siswaId = (int)$this->siswaModel->insert($payload);
-                    $imported++;
-                }
-
-                // Sinkronkan ke rombel_siswa
-                try {
-                    $rombelModel->syncSiswaRombel($siswaId, $kelasId, null, $statusVal === 'Nonaktif' ? 'Mutasi' : 'Aktif');
-                } catch (\Throwable $e) {
-                    // Abaikan jika tabel belum dimigrasi
-                }
-
-                // Sinkronkan akun login Murid (prioritas NIS, fallback NISN)
-                $loginKey = $payload['nis'] ?: $payload['nisn'];
-                if (! empty($loginKey)) {
-                    $existingUser = $this->userModel->where('username', $loginKey)->first();
-                    if ($existingUser) {
-                        $this->userModel->update($existingUser['id'], [
-                            'ref_id' => $kelasId,
-                        ]);
-                    } else {
-                        $this->userModel->insert([
-                            'username'       => $loginKey,
-                            'password_hash'  => password_hash($loginKey, PASSWORD_BCRYPT),
-                            'role'           => 'murid',
-                            'is_first_login' => 0,
-                            'ref_id'         => $kelasId,
-                        ]);
-                    }
-                }
-            }
-
-            return redirect()->to('/admin/siswa')->with('success', "Proses import selesai! {$imported} siswa baru ditambahkan, {$updated} siswa diperbarui. Akun login seluruh murid otomatis aktif (Username & Password: NISN).");
-        } catch (\Exception $e) {
-            return redirect()->back()->with('error', 'Terjadi kesalahan saat memproses berkas: ' . $e->getMessage());
+            return view('admin/siswa_import_preview', [
+                'title'         => 'Preview Import Sinkronisasi NIS/NISN Siswa',
+                'mode'          => 'preview',
+                'importToken'   => $token,
+                'reportToken'   => null,
+                'originalName'  => $file->getClientName(),
+                'report'        => $preview,
+            ]);
+        } catch (\Throwable $e) {
+            return redirect()->to('/admin/siswa')->with('error', 'Gagal membaca berkas import: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Langkah 2 Import Siswa: Konfirmasi & Eksekusi Simpan dalam 1 Transaksi Database.
+     */
+    public function confirmImportSiswa()
+    {
+        $token = trim((string) $this->request->getPost('import_token'));
+        if (! preg_match('/^[a-f0-9]{16,64}$/', $token)) {
+            return redirect()->to('/admin/siswa')->with('error', 'Token preview import tidak valid.');
+        }
+
+        $meta = session()->get('siswa_import_meta_' . $token);
+        if (! is_array($meta) || empty($meta['file_path']) || ! is_file($meta['file_path'])) {
+            return redirect()->to('/admin/siswa')->with('error', 'Sesi preview import sudah kedaluwarsa. Silakan unggah ulang berkas Excel.');
+        }
+
+        $filePath     = (string) $meta['file_path'];
+        $originalName = (string) ($meta['original_name'] ?? 'file_import.xlsx');
+
+        try {
+            $service = new \App\Services\SiswaImportService();
+            $report  = $service->commitFile($filePath);
+
+            // Hapus file upload sementara & sesi preview
+            @unlink($filePath);
+            session()->remove('siswa_import_meta_' . $token);
+
+            // Simpan laporan akhir agar dapat diunduh sebagai Excel/CSV
+            $tmpDir      = $this->getTmpImportDir();
+            $reportToken = bin2hex(random_bytes(16));
+            file_put_contents(
+                $tmpDir . 'report_' . $reportToken . '.json',
+                json_encode($report, JSON_UNESCAPED_UNICODE)
+            );
+
+            return view('admin/siswa_import_preview', [
+                'title'         => 'Laporan Akhir Import Sinkronisasi NIS/NISN Siswa',
+                'mode'          => 'result',
+                'importToken'   => null,
+                'reportToken'   => $reportToken,
+                'originalName'  => $originalName,
+                'report'        => $report,
+            ]);
+        } catch (\Throwable $e) {
+            return redirect()->to('/admin/siswa')->with('error', $e->getMessage());
+        }
+    }
+
+    /**
+     * Batalkan Preview Import & hapus berkas sementara
+     */
+    public function cancelImportSiswa()
+    {
+        $token = trim((string) $this->request->getPost('import_token'));
+        if (preg_match('/^[a-f0-9]{16,64}$/', $token)) {
+            $meta = session()->get('siswa_import_meta_' . $token);
+            if (is_array($meta) && ! empty($meta['file_path']) && is_file($meta['file_path'])) {
+                @unlink($meta['file_path']);
+            }
+            session()->remove('siswa_import_meta_' . $token);
+        }
+
+        return redirect()->to('/admin/siswa')->with('success', 'Preview import dibatalkan. Tidak ada data siswa yang diubah.');
+    }
+
+    /**
+     * Unduh Laporan Hasil Import Siswa (.xlsx atau .csv)
+     */
+    public function downloadImportSiswaReport(string $reportToken, string $format = 'xlsx')
+    {
+        if (! preg_match('/^[a-f0-9]{16,64}$/', $reportToken)) {
+            return redirect()->to('/admin/siswa')->with('error', 'Token laporan import tidak valid.');
+        }
+
+        $format = strtolower($format);
+        if (! in_array($format, ['xlsx', 'csv'], true)) {
+            $format = 'xlsx';
+        }
+
+        $reportFile = WRITEPATH . 'uploads' . DIRECTORY_SEPARATOR . 'tmp_import' . DIRECTORY_SEPARATOR . 'report_' . $reportToken . '.json';
+        if (! is_file($reportFile)) {
+            return redirect()->to('/admin/siswa')->with('error', 'Berkas laporan import tidak ditemukan atau sudah kedaluwarsa.');
+        }
+
+        $report = json_decode((string) file_get_contents($reportFile), true);
+        if (! is_array($report)) {
+            return redirect()->to('/admin/siswa')->with('error', 'Format laporan import tidak valid.');
+        }
+
+        $exportService = new \App\Services\ExportService();
+        $exportService->exportLaporanImportSiswa($report, $format);
     }
 
     /**

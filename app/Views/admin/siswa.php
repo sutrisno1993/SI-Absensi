@@ -321,20 +321,26 @@
                             </table>
                         </div>
                         <div class="form-text small text-muted mt-2" style="font-size: 0.76rem;">
-                            <i class="bi bi-magic text-primary me-1"></i> <strong>Smart Upsert:</strong> Anda bisa langsung mengunggah file hasil <strong>Export Excel</strong> (atau export LMS) untuk melengkapi <code>NIS</code> &amp; <code>NISN</code> secara massal! Sistem mencocokkan urutan <strong>NIS &rarr; NISN &rarr; Nama + Kelas</strong> tanpa membuat data ganda dan tanpa menghapus riwayat absensi.
+                            <i class="bi bi-shield-check text-success me-1"></i> <strong>Mode Sinkronisasi Aman (Update-Only + Preview):</strong>
+                            <ul class="mb-0 ps-3 mt-1">
+                                <li>Pencocokan berurutan: <strong>NIS &rarr; NISN &rarr; Nama + Kelas</strong>. Riwayat presensi siswa <strong>aman &amp; tidak terputus</strong>.</li>
+                                <li>Yang diperbarui hanya <code>NIS</code> &amp; <code>NISN</code> (Nama, Kelas, L/P, Tahun Masuk tidak ditimpa kecuali masih kosong di sistem).</li>
+                                <li>Siswa tidak ditemukan / kelas tidak dikenal <strong>tidak dibuatkan otomatis</strong> dan masuk laporan.</li>
+                                <li>Anda akan melihat <strong>Preview (Dry-Run)</strong> terlebih dahulu sebelum klik konfirmasi simpan.</li>
+                            </ul>
                         </div>
                     </div>
 
                     <div class="mb-3">
                         <label for="file_excel_siswa" class="form-label small fw-semibold text-secondary">Pilih Berkas Excel (.xlsx / .xls / .csv) <span class="text-danger">*</span></label>
                         <input type="file" class="form-control" id="file_excel_siswa" name="file_excel" accept=".xlsx,.xls,.csv" required>
-                        <div class="form-text small">Format lama (tanpa kolom NIS) juga tetap didukung otomatis.</div>
+                        <div class="form-text small">Format lama (NISN di kolom pertama) dan file hasil Export Excel tetap didukung otomatis.</div>
                     </div>
                 </div>
                 <div class="modal-footer border-0 pt-0">
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
                     <button type="submit" class="btn btn-success px-4">
-                        <i class="bi bi-cloud-arrow-up-fill me-1"></i> Mulai Import Data
+                        <i class="bi bi-eye-fill me-1"></i> Preview Import (Dry-Run)
                     </button>
                 </div>
             </form>

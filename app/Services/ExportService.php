@@ -1493,7 +1493,7 @@ class ExportService
     }
 
     /**
-     * Export Data Master Siswa (Mendukung filter kelas & status; NIS & NISN eksplisit STRING agar 0 di depan aman)
+     * Export Data Master Siswa (Kolom pertama ID Siswa untuk penelusuran DB; NIS & NISN eksplisit STRING agar 0 di depan aman)
      */
     public function exportMasterSiswa(array $siswaList, string $labelFilter = 'Semua Kelas'): void
     {
@@ -1506,16 +1506,17 @@ class ExportService
         $sheet->setCellValue('A2', 'DATA MASTER SISWA — ' . strtoupper($labelFilter));
         $sheet->setCellValue('A3', 'Diekspor pada: ' . date('d F Y, H:i') . ' WIB | Total: ' . count($siswaList) . ' Siswa');
 
-        $sheet->mergeCells('A1:L1');
-        $sheet->mergeCells('A2:L2');
-        $sheet->mergeCells('A3:L3');
+        $sheet->mergeCells('A1:M1');
+        $sheet->mergeCells('A2:M2');
+        $sheet->mergeCells('A3:M3');
 
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('064E3B'));
         $sheet->getStyle('A2')->getFont()->setBold(true)->setSize(11)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('047857'));
         $sheet->getStyle('A3')->getFont()->setSize(9)->setItalic(true)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('64748B'));
 
-        // Table Header
+        // Table Header (ID Siswa di kolom pertama)
         $headers = [
+            'ID Siswa',
             'No',
             'Nama Kelas',
             'NIS',
@@ -1535,7 +1536,7 @@ class ExportService
             $col++;
         }
 
-        $sheet->getStyle('A5:L5')->applyFromArray([
+        $sheet->getStyle('A5:M5')->applyFromArray([
             'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '065F46']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
@@ -1544,29 +1545,213 @@ class ExportService
 
         $row = 6;
         foreach ($siswaList as $idx => $s) {
-            $sheet->setCellValue('A' . $row, $idx + 1);
-            $sheet->setCellValue('B' . $row, $s['nama_kelas'] ?? '-');
-            $sheet->setCellValueExplicit('C' . $row, (string) ($s['nis'] ?? ''), DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit('D' . $row, (string) ($s['nisn'] ?? ''), DataType::TYPE_STRING);
-            $sheet->setCellValue('E' . $row, $s['nama_siswa'] ?? '');
-            $sheet->setCellValue('F' . $row, $s['jenis_kelamin'] ?? 'L');
-            $sheet->setCellValue('G' . $row, $s['tahun_masuk'] ?? '');
-            $sheet->setCellValue('H' . $row, $s['status'] ?? 'Aktif');
-            $sheet->setCellValue('I' . $row, $s['email'] ?? '');
-            $sheet->setCellValueExplicit('J' . $row, (string) ($s['no_hp_siswa'] ?? ''), DataType::TYPE_STRING);
-            $sheet->setCellValue('K' . $row, $s['nama_ortu'] ?? '');
-            $sheet->setCellValueExplicit('L' . $row, (string) ($s['no_wa_ortu'] ?? ''), DataType::TYPE_STRING);
+            $sheet->setCellValue('A' . $row, (int) ($s['id'] ?? 0));
+            $sheet->setCellValue('B' . $row, $idx + 1);
+            $sheet->setCellValue('C' . $row, $s['nama_kelas'] ?? '-');
+            $sheet->setCellValueExplicit('D' . $row, (string) ($s['nis'] ?? ''), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('E' . $row, (string) ($s['nisn'] ?? ''), DataType::TYPE_STRING);
+            $sheet->setCellValue('F' . $row, $s['nama_siswa'] ?? '');
+            $sheet->setCellValue('G' . $row, $s['jenis_kelamin'] ?? 'L');
+            $sheet->setCellValue('H' . $row, $s['tahun_masuk'] ?? '');
+            $sheet->setCellValue('I' . $row, $s['status'] ?? 'Aktif');
+            $sheet->setCellValue('J' . $row, $s['email'] ?? '');
+            $sheet->setCellValueExplicit('K' . $row, (string) ($s['no_hp_siswa'] ?? ''), DataType::TYPE_STRING);
+            $sheet->setCellValue('L' . $row, $s['nama_ortu'] ?? '');
+            $sheet->setCellValueExplicit('M' . $row, (string) ($s['no_wa_ortu'] ?? ''), DataType::TYPE_STRING);
 
             if ($row % 2 === 1) {
-                $sheet->getStyle("A{$row}:L{$row}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F8FAFC');
+                $sheet->getStyle("A{$row}:M{$row}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F8FAFC');
             }
-            $sheet->getStyle("A{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("F{$row}:H{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("A{$row}:B{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("G{$row}:I{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $row++;
         }
 
         if ($row > 6) {
-            $sheet->getStyle('A5:L' . ($row - 1))->applyFromArray([
+            $sheet->getStyle('A5:M' . ($row - 1))->applyFromArray([
+                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']]],
+            ]);
+        }
+
+        foreach (range('A', 'M') as $c) {
+            $sheet->getColumnDimension($c)->setAutoSize(true);
+        }
+
+        $safeLabel = preg_replace('/[^A-Za-z0-9_-]+/', '_', $labelFilter);
+        $this->outputFile($spreadsheet, 'Data_Siswa_' . trim($safeLabel, '_') . '_' . date('Ymd_His') . '.xlsx');
+    }
+
+    /**
+     * Export Laporan Akhir Import Sinkronisasi NIS/NISN Siswa (.xlsx atau .csv)
+     */
+    public function exportLaporanImportSiswa(array $report, string $format = 'xlsx'): void
+    {
+        $rows = [];
+
+        foreach ($report['terupdate'] ?? [] as $item) {
+            $rows[] = [
+                'TERUPDATE',
+                $item['row_number'] ?? '',
+                $item['siswa_id'] ?? '',
+                $item['nama_siswa'] ?? '',
+                $item['nama_kelas'] ?? '',
+                $item['matched_by'] ?? '',
+                $item['nis_lama'] ?? '',
+                $item['nis_baru'] ?? '',
+                $item['nisn_lama'] ?? '',
+                $item['nisn_baru'] ?? '',
+                implode('; ', $item['changes'] ?? []),
+                implode('; ', $item['warnings'] ?? []),
+            ];
+        }
+
+        foreach ($report['sudah_cocok'] ?? [] as $item) {
+            $rows[] = [
+                'SUDAH COCOK',
+                $item['row_number'] ?? '',
+                $item['siswa_id'] ?? '',
+                $item['nama_siswa'] ?? '',
+                $item['nama_kelas'] ?? '',
+                $item['matched_by'] ?? '',
+                $item['nis'] ?? '',
+                $item['nis'] ?? '',
+                $item['nisn'] ?? '',
+                $item['nisn'] ?? '',
+                'Tidak ada perubahan',
+                implode('; ', $item['warnings'] ?? []),
+            ];
+        }
+
+        foreach ($report['tidak_ditemukan'] ?? [] as $item) {
+            $rows[] = [
+                'TIDAK DITEMUKAN',
+                $item['row_number'] ?? '',
+                '',
+                $item['nama_siswa'] ?? '',
+                $item['nama_kelas'] ?? '',
+                '-',
+                '',
+                $item['nis'] ?? '',
+                '',
+                $item['nisn'] ?? '',
+                $item['reason'] ?? 'Siswa tidak ditemukan di sistem',
+                '',
+            ];
+        }
+
+        foreach ($report['konflik'] ?? [] as $item) {
+            $rows[] = [
+                'KONFLIK',
+                $item['row_number'] ?? '',
+                '',
+                $item['nama_siswa'] ?? '',
+                $item['nama_kelas'] ?? '',
+                '-',
+                '',
+                $item['nis'] ?? '',
+                '',
+                $item['nisn'] ?? '',
+                $item['reason'] ?? 'Konflik data',
+                '',
+            ];
+        }
+
+        $headers = [
+            'Kategori',
+            'Baris File',
+            'ID Siswa',
+            'Nama Siswa',
+            'Nama Kelas',
+            'Cocok Lewat',
+            'NIS Lama',
+            'NIS Baru / File',
+            'NISN Lama',
+            'NISN Baru / File',
+            'Detail Perubahan / Alasan',
+            'Peringatan',
+        ];
+
+        $timestamp = date('Ymd_His');
+
+        if (strtolower($format) === 'csv') {
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="Laporan_Import_Siswa_' . $timestamp . '.csv"');
+            header('Cache-Control: max-age=0');
+
+            $out = fopen('php://output', 'w');
+            // UTF-8 BOM agar Excel membaca karakter dengan benar
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, $headers);
+            foreach ($rows as $r) {
+                fputcsv($out, $r);
+            }
+            fclose($out);
+            exit;
+        }
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Laporan Import');
+
+        $summary = $report['summary'] ?? [];
+        $sheet->setCellValue('A1', 'LAPORAN HASIL IMPORT SINKRONISASI NIS/NISN SISWA — SI-ABSEN');
+        $sheet->setCellValue(
+            'A2',
+            sprintf(
+                'Terupdate: %d | Sudah Cocok: %d | Tidak Ditemukan: %d | Konflik: %d | Peringatan: %d | Tanggal: %s',
+                (int) ($summary['terupdate'] ?? 0),
+                (int) ($summary['sudah_cocok'] ?? 0),
+                (int) ($summary['tidak_ditemukan'] ?? 0),
+                (int) ($summary['konflik'] ?? 0),
+                (int) ($summary['warnings'] ?? 0),
+                $report['committed_at'] ?? date('Y-m-d H:i:s')
+            )
+        );
+        $sheet->mergeCells('A1:L1');
+        $sheet->mergeCells('A2:L2');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('064E3B'));
+        $sheet->getStyle('A2')->getFont()->setSize(10)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('334155'));
+
+        $col = 'A';
+        foreach ($headers as $h) {
+            $sheet->setCellValue($col . '4', $h);
+            $col++;
+        }
+        $sheet->getStyle('A4:L4')->applyFromArray([
+            'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '065F46']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(4)->setRowHeight(24);
+
+        $rowNum = 5;
+        foreach ($rows as $r) {
+            $sheet->setCellValue('A' . $rowNum, $r[0]);
+            $sheet->setCellValue('B' . $rowNum, $r[1]);
+            $sheet->setCellValue('C' . $rowNum, $r[2]);
+            $sheet->setCellValue('D' . $rowNum, $r[3]);
+            $sheet->setCellValue('E' . $rowNum, $r[4]);
+            $sheet->setCellValue('F' . $rowNum, $r[5]);
+            $sheet->setCellValueExplicit('G' . $rowNum, (string) $r[6], DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('H' . $rowNum, (string) $r[7], DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('I' . $rowNum, (string) $r[8], DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('J' . $rowNum, (string) $r[9], DataType::TYPE_STRING);
+            $sheet->setCellValue('K' . $rowNum, $r[10]);
+            $sheet->setCellValue('L' . $rowNum, $r[11]);
+
+            $bg = match ($r[0]) {
+                'TERUPDATE'       => 'ECFDF5',
+                'TIDAK DITEMUKAN' => 'FEF9C3',
+                'KONFLIK'         => 'FEE2E2',
+                default           => 'F8FAFC',
+            };
+            $sheet->getStyle("A{$rowNum}:L{$rowNum}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($bg);
+            $sheet->getStyle("A{$rowNum}:C{$rowNum}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $rowNum++;
+        }
+
+        if ($rowNum > 5) {
+            $sheet->getStyle('A4:L' . ($rowNum - 1))->applyFromArray([
                 'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']]],
             ]);
         }
@@ -1575,8 +1760,7 @@ class ExportService
             $sheet->getColumnDimension($c)->setAutoSize(true);
         }
 
-        $safeLabel = preg_replace('/[^A-Za-z0-9_-]+/', '_', $labelFilter);
-        $this->outputFile($spreadsheet, 'Data_Siswa_' . trim($safeLabel, '_') . '_' . date('Ymd_His') . '.xlsx');
+        $this->outputFile($spreadsheet, 'Laporan_Import_Siswa_' . $timestamp . '.xlsx');
     }
 
     /**
