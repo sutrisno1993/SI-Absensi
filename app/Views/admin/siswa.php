@@ -42,6 +42,16 @@
             <i class="bi bi-gender-ambiguous me-1"></i> Ceklis Gender Cepat
         </button>
 
+        <?php
+            $exportQuery = http_build_query(array_filter([
+                'kelas_id' => $selectedKelasId ?? '',
+                'status'   => $selectedStatus ?? '',
+            ]));
+            $exportUrl = site_url('admin/siswa/export-excel') . ($exportQuery ? '?' . $exportQuery : '');
+        ?>
+        <a href="<?= $exportUrl ?>" class="btn btn-success fw-semibold shadow-sm" title="Unduh Data Siswa Format Excel (.xlsx)">
+            <i class="bi bi-download me-1"></i> Export Excel
+        </a>
         <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#modalImportSiswa">
             <i class="bi bi-file-earmark-excel me-1"></i> Import Excel
         </button>
@@ -270,8 +280,8 @@
                     <div class="p-3 bg-light rounded-3 border mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <div>
-                                <div class="fw-bold small text-dark">Gunakan Format Template Resmi</div>
-                                <div class="text-muted small">Susunan kolom baris 1 (Header): NISN, Nama Siswa, Nama Kelas, Jenis Kelamin (L/P)</div>
+                                <div class="fw-bold small text-dark">Gunakan Format Template Resmi (atau File Hasil Export Excel)</div>
+                                <div class="text-muted small">Header otomatis terdeteksi: NIS, NISN, Nama Siswa, Nama Kelas, L/P, Tahun Masuk</div>
                             </div>
                             <a href="<?= site_url('admin/siswa/download-template') ?>" class="btn btn-sm btn-outline-success text-nowrap">
                                 <i class="bi bi-download me-1"></i> Unduh Template (.xlsx)
@@ -279,40 +289,46 @@
                         </div>
                         <!-- Tabel Contoh Format -->
                         <div class="table-responsive mt-2">
-                            <table class="table table-bordered table-sm bg-white mb-0 text-center" style="font-size: 0.78rem;">
+                            <table class="table table-bordered table-sm bg-white mb-0 text-center" style="font-size: 0.76rem;">
                                 <thead class="table-primary text-dark">
                                     <tr>
-                                        <th>Kolom A (NISN)</th>
-                                        <th>Kolom B (Nama Siswa)</th>
-                                        <th>Kolom C (Nama Kelas)</th>
-                                        <th>Kolom D (L/P)*</th>
+                                        <th>NIS</th>
+                                        <th>NISN</th>
+                                        <th>Nama Siswa</th>
+                                        <th>Nama Kelas</th>
+                                        <th>L/P</th>
+                                        <th>Tahun Masuk</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <tr>
+                                        <td class="font-monospace">20260001</td>
                                         <td class="font-monospace">0061234509</td>
                                         <td class="text-start">Ahmad Dani Pratama</td>
                                         <td>XII AK 1</td>
                                         <td><span class="badge bg-primary bg-opacity-15 text-primary">L</span></td>
+                                        <td><?= date('Y') ?></td>
                                     </tr>
                                     <tr>
+                                        <td class="font-monospace">20260002</td>
                                         <td class="font-monospace">0061234510</td>
                                         <td class="text-start">Bella Nur Safitri</td>
                                         <td>XII AK 1</td>
                                         <td><span class="badge bg-danger bg-opacity-15 text-danger">P</span></td>
+                                        <td><?= date('Y') ?></td>
                                     </tr>
                                 </tbody>
                             </table>
                         </div>
                         <div class="form-text small text-muted mt-2" style="font-size: 0.76rem;">
-                            <i class="bi bi-magic text-primary me-1"></i> <strong>Cerdas:</strong> Kolom D boleh diisi <code>L</code> atau <code>P</code>. Jika dikosongkan (atau memakai file lama), sistem otomatis mendeteksi gender siswa dari pola namanya!
+                            <i class="bi bi-magic text-primary me-1"></i> <strong>Smart Upsert:</strong> Anda bisa langsung mengunggah file hasil <strong>Export Excel</strong> (atau export LMS) untuk melengkapi <code>NIS</code> &amp; <code>NISN</code> secara massal! Sistem mencocokkan urutan <strong>NIS &rarr; NISN &rarr; Nama + Kelas</strong> tanpa membuat data ganda dan tanpa menghapus riwayat absensi.
                         </div>
                     </div>
 
                     <div class="mb-3">
                         <label for="file_excel_siswa" class="form-label small fw-semibold text-secondary">Pilih Berkas Excel (.xlsx / .xls / .csv) <span class="text-danger">*</span></label>
                         <input type="file" class="form-control" id="file_excel_siswa" name="file_excel" accept=".xlsx,.xls,.csv" required>
-                        <div class="form-text small">Jika nama kelas belum ada di sistem, sistem akan otomatis mendaftarkan kelas baru tersebut. Siswa lama dengan NISN sama akan diperbarui datanya.</div>
+                        <div class="form-text small">Format lama (tanpa kolom NIS) juga tetap didukung otomatis.</div>
                     </div>
                 </div>
                 <div class="modal-footer border-0 pt-0">

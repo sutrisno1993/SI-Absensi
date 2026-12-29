@@ -19,6 +19,9 @@
         <button type="button" class="btn btn-outline-secondary fw-semibold rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalGenderBatchWalas">
             <i class="bi bi-gender-ambiguous me-1"></i> Ceklis Gender Cepat
         </button>
+        <a href="<?= site_url('walas/siswa/export-excel') . (!empty($selectedStatus) ? '?status=' . urlencode($selectedStatus) : '') ?>" class="btn btn-success fw-semibold rounded-pill px-3 shadow-sm" title="Unduh Data Siswa Kelas (.xlsx)">
+            <i class="bi bi-file-earmark-excel me-1"></i> Export Excel
+        </a>
         <button type="button" class="btn btn-primary-custom fw-semibold rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalSiswaWalas" onclick="tambahSiswaWalas()">
             <i class="bi bi-plus-circle-fill me-1"></i> Tambah Siswa Baru
         </button>

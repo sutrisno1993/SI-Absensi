@@ -290,6 +290,29 @@ class AdminController extends BaseController
         ]);
     }
 
+    /**
+     * Export Data Master Siswa ke Excel (.xlsx) mengikuti filter Kelas & Status
+     */
+    public function exportMasterSiswaExcel()
+    {
+        $kelasId   = $this->request->getGet('kelas_id');
+        $status    = $this->request->getGet('status');
+        $siswaList = $this->siswaModel->getSiswaWithKelas($kelasId ? (int) $kelasId : null, $status);
+
+        $labelParts = [];
+        if ($kelasId) {
+            $k = $this->kelasModel->find((int) $kelasId);
+            $labelParts[] = $k ? $k['nama_kelas'] : 'Kelas_' . $kelasId;
+        } else {
+            $labelParts[] = 'Semua Kelas';
+        }
+        if (! empty($status)) {
+            $labelParts[] = 'Status ' . $status;
+        }
+
+        $this->exportService->exportMasterSiswa($siswaList, implode(' - ', $labelParts));
+    }
+
     public function simpanSiswa()
     {
         $id         = (int)$this->request->getPost('id');
@@ -611,31 +634,37 @@ class AdminController extends BaseController
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Template Siswa');
 
-        // Header Styling
-        $sheet->setCellValue('A1', 'NISN');
-        $sheet->setCellValue('B1', 'Nama Siswa');
-        $sheet->setCellValue('C1', 'Nama Kelas');
-        $sheet->setCellValue('D1', 'Jenis Kelamin (L/P)');
+        // Header Styling (Mendukung NIS & NISN)
+        $sheet->setCellValue('A1', 'NIS');
+        $sheet->setCellValue('B1', 'NISN');
+        $sheet->setCellValue('C1', 'Nama Siswa');
+        $sheet->setCellValue('D1', 'Nama Kelas');
+        $sheet->setCellValue('E1', 'Jenis Kelamin (L/P)');
+        $sheet->setCellValue('F1', 'Tahun Masuk');
 
         $headerStyle = [
             'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
-            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '4F46E5']],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '065F46']],
             'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER],
         ];
-        $sheet->getStyle('A1:D1')->applyFromArray($headerStyle);
+        $sheet->getStyle('A1:F1')->applyFromArray($headerStyle);
 
-        // Contoh Data
-        $sheet->setCellValueExplicit('A2', '0061234509', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-        $sheet->setCellValue('B2', 'Ahmad Dani Pratama');
-        $sheet->setCellValue('C2', 'XII AK 1');
-        $sheet->setCellValue('D2', 'L');
+        // Contoh Data (NIS & NISN format STRING agar 0 di depan tidak hilang)
+        $sheet->setCellValueExplicit('A2', '20260001', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit('B2', '0061234509', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+        $sheet->setCellValue('C2', 'Ahmad Dani Pratama');
+        $sheet->setCellValue('D2', 'XII AK 1');
+        $sheet->setCellValue('E2', 'L');
+        $sheet->setCellValue('F2', date('Y'));
 
-        $sheet->setCellValueExplicit('A3', '0061234510', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-        $sheet->setCellValue('B3', 'Bella Nur Safitri');
-        $sheet->setCellValue('C3', 'XII AK 1');
-        $sheet->setCellValue('D3', 'P');
+        $sheet->setCellValueExplicit('A3', '20260002', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+        $sheet->setCellValueExplicit('B3', '0061234510', \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+        $sheet->setCellValue('C3', 'Bella Nur Safitri');
+        $sheet->setCellValue('D3', 'XII AK 1');
+        $sheet->setCellValue('E3', 'P');
+        $sheet->setCellValue('F3', date('Y'));
 
-        foreach (['A', 'B', 'C', 'D'] as $col) {
+        foreach (['A', 'B', 'C', 'D', 'E', 'F'] as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -650,7 +679,12 @@ class AdminController extends BaseController
     }
 
     /**
-     * Proses Import Siswa dari Excel (.xlsx, .xls, .csv)
+     * Proses Import / Upsert Siswa dari Excel (.xlsx, .xls, .csv)
+     * Mendukung:
+     * - Template baru (NIS, NISN, Nama Siswa, Nama Kelas, L/P, Tahun Masuk)
+     * - Template lama (NISN, Nama Siswa, Nama Kelas, L/P)
+     * - File hasil Export Excel SI-Absensi / LMS (header otomatis terdeteksi di baris 1..10)
+     * Pencocokan Upsert: NIS -> NISN -> Nama Siswa + Kelas (TIDAK menghapus data / riwayat absensi).
      */
     public function importSiswa()
     {
@@ -661,7 +695,7 @@ class AdminController extends BaseController
         }
 
         $ext = strtolower($file->getClientExtension());
-        if (! in_array($ext, ['xlsx', 'xls', 'csv'])) {
+        if (! in_array($ext, ['xlsx', 'xls', 'csv'], true)) {
             return redirect()->back()->with('error', 'Format berkas harus .xlsx, .xls, atau .csv');
         }
 
@@ -669,6 +703,61 @@ class AdminController extends BaseController
             $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->getTempName());
             $sheet = $spreadsheet->getActiveSheet();
             $rows = $sheet->toArray(null, true, true, true);
+
+            // 1. Deteksi baris header & peta kolom secara dinamis (baris 1..10)
+            $headerRowIdx = 1;
+            $colMap = [];
+            foreach ($rows as $rIdx => $rData) {
+                if ($rIdx > 10) {
+                    break;
+                }
+                $foundMap = [];
+                foreach ($rData as $colLetter => $val) {
+                    $h = strtolower(trim(preg_replace('/\s+/', ' ', (string) ($val ?? ''))));
+                    if ($h === '') {
+                        continue;
+                    }
+                    if ($h === 'nis') {
+                        $foundMap['nis'] = $colLetter;
+                    } elseif ($h === 'nisn') {
+                        $foundMap['nisn'] = $colLetter;
+                    } elseif (in_array($h, ['nama siswa', 'nama lengkap siswa', 'nama_siswa', 'nama'], true)) {
+                        $foundMap['nama_siswa'] = $colLetter;
+                    } elseif (in_array($h, ['nama kelas', 'kelas', 'nama_kelas', 'rombel'], true)) {
+                        $foundMap['nama_kelas'] = $colLetter;
+                    } elseif (str_contains($h, 'kelamin') || in_array($h, ['l/p', 'jk', 'gender', 'jenis_kelamin'], true)) {
+                        $foundMap['jenis_kelamin'] = $colLetter;
+                    } elseif (in_array($h, ['tahun masuk', 'tahun_masuk', 'angkatan'], true)) {
+                        $foundMap['tahun_masuk'] = $colLetter;
+                    } elseif ($h === 'status') {
+                        $foundMap['status'] = $colLetter;
+                    } elseif ($h === 'email') {
+                        $foundMap['email'] = $colLetter;
+                    } elseif (in_array($h, ['no. hp siswa', 'no hp siswa', 'no_hp_siswa', 'hp siswa'], true)) {
+                        $foundMap['no_hp_siswa'] = $colLetter;
+                    } elseif (in_array($h, ['nama orang tua', 'nama ortu', 'nama_ortu'], true)) {
+                        $foundMap['nama_ortu'] = $colLetter;
+                    } elseif (in_array($h, ['no. wa ortu', 'no wa ortu', 'no_wa_ortu', 'wa ortu'], true)) {
+                        $foundMap['no_wa_ortu'] = $colLetter;
+                    }
+                }
+                if (isset($foundMap['nama_siswa']) && (isset($foundMap['nama_kelas']) || isset($foundMap['nis']) || isset($foundMap['nisn']))) {
+                    $headerRowIdx = (int) $rIdx;
+                    $colMap = $foundMap;
+                    break;
+                }
+            }
+
+            // Fallback ke format template lama (A=NISN, B=Nama, C=Kelas, D=L/P) jika header tidak dikenali
+            if (empty($colMap)) {
+                $headerRowIdx = 1;
+                $colMap = [
+                    'nisn'          => 'A',
+                    'nama_siswa'    => 'B',
+                    'nama_kelas'    => 'C',
+                    'jenis_kelamin' => 'D',
+                ];
+            }
 
             $imported = 0;
             $updated  = 0;
@@ -681,15 +770,25 @@ class AdminController extends BaseController
                 $kelasMap[strtoupper(trim($k['nama_kelas']))] = (int)$k['id'];
             }
 
+            $rombelModel = new \App\Models\RombelSiswaModel();
+
             foreach ($rows as $idx => $row) {
-                if ($idx === 1) continue; // Skip baris header
+                if ((int) $idx <= $headerRowIdx) {
+                    continue;
+                }
 
-                $nisn       = trim($row['A'] ?? '');
-                $namaSiswa  = trim($row['B'] ?? '');
-                $namaKelas  = trim($row['C'] ?? '');
-                $rawGender  = strtoupper(trim($row['D'] ?? ''));
+                $nis        = isset($colMap['nis']) ? trim((string) ($row[$colMap['nis']] ?? '')) : '';
+                $nisn       = isset($colMap['nisn']) ? trim((string) ($row[$colMap['nisn']] ?? '')) : '';
+                $namaSiswa  = isset($colMap['nama_siswa']) ? trim((string) ($row[$colMap['nama_siswa']] ?? '')) : '';
+                $namaKelas  = isset($colMap['nama_kelas']) ? trim((string) ($row[$colMap['nama_kelas']] ?? '')) : '';
+                $rawGender  = isset($colMap['jenis_kelamin']) ? strtoupper(trim((string) ($row[$colMap['jenis_kelamin']] ?? ''))) : '';
+                $rawTahun   = isset($colMap['tahun_masuk']) ? trim((string) ($row[$colMap['tahun_masuk']] ?? '')) : '';
+                $rawStatus  = isset($colMap['status']) ? trim((string) ($row[$colMap['status']] ?? '')) : '';
 
-                if (empty($nisn) || empty($namaSiswa)) {
+                $nis  = ($nis !== '' && $nis !== '-') ? $nis : null;
+                $nisn = ($nisn !== '' && $nisn !== '-') ? $nisn : null;
+
+                if (empty($namaSiswa) || (empty($nis) && empty($nisn) && empty($namaKelas))) {
                     $skipped++;
                     continue;
                 }
@@ -700,7 +799,6 @@ class AdminController extends BaseController
                 } elseif (in_array($rawGender, ['P', 'PEREMPUAN', 'WANITA', 'F', 'FEMALE'], true) || str_starts_with($rawGender, 'PER')) {
                     $gender = 'P';
                 } else {
-                    // Jika kolom gender kosong atau template lama tanpa kolom D, gunakan Auto-Detect cerdas dari nama
                     $gender = $this->siswaModel->guessGenderByName($namaSiswa);
                 }
 
@@ -709,7 +807,6 @@ class AdminController extends BaseController
                 if (! empty($namaKelas) && isset($kelasMap[$normalizedKelas])) {
                     $kelasId = $kelasMap[$normalizedKelas];
                 } elseif (! empty($namaKelas)) {
-                    // Buat kelas baru otomatis
                     $newKelasId = $this->kelasModel->insert([
                         'nama_kelas' => $namaKelas,
                         'shift'      => 'Pagi',
@@ -722,48 +819,81 @@ class AdminController extends BaseController
                     continue;
                 }
 
-                // Cek apakah siswa dengan NISN ini sudah ada
-                $existing = $this->siswaModel->where('nisn', $nisn)->first();
+                // Pencocokan Upsert cerdas: NIS -> NISN -> Nama Siswa + Kelas
+                $existing = null;
+                if ($nis !== null) {
+                    $existing = $this->siswaModel->where('nis', $nis)->first();
+                }
+                if (! $existing && $nisn !== null) {
+                    $existing = $this->siswaModel->where('nisn', $nisn)->first();
+                }
+                if (! $existing) {
+                    $existing = $this->siswaModel
+                        ->where('kelas_id', $kelasId)
+                        ->where('nama_siswa', $namaSiswa)
+                        ->first();
+                }
+
+                $statusVal = in_array(ucfirst(strtolower($rawStatus)), ['Aktif', 'Nonaktif'], true)
+                    ? ucfirst(strtolower($rawStatus))
+                    : ($existing['status'] ?? 'Aktif');
+
+                $tahunVal = (is_numeric($rawTahun) && (int)$rawTahun >= 2015 && (int)$rawTahun <= 2100)
+                    ? (int)$rawTahun
+                    : ($existing['tahun_masuk'] ?? null);
+
+                $payload = [
+                    'nis'           => $nis ?? ($existing['nis'] ?? null),
+                    'nisn'          => $nisn ?? ($existing['nisn'] ?? null),
+                    'nama_siswa'    => $namaSiswa,
+                    'kelas_id'      => $kelasId,
+                    'jenis_kelamin' => (! empty($rawGender) || empty($existing['jenis_kelamin'])) ? $gender : $existing['jenis_kelamin'],
+                    'tahun_masuk'   => $tahunVal,
+                    'status'        => $statusVal,
+                ];
+
+                foreach (['email', 'no_hp_siswa', 'nama_ortu', 'no_wa_ortu'] as $optField) {
+                    if (isset($colMap[$optField])) {
+                        $v = trim((string) ($row[$colMap[$optField]] ?? ''));
+                        if ($v !== '' && $v !== '-') {
+                            $payload[$optField] = $v;
+                        }
+                    }
+                }
 
                 if ($existing) {
-                    $updateData = [
-                        'nama_siswa' => $namaSiswa,
-                        'kelas_id'   => $kelasId,
-                    ];
-                    // Update gender jika ada di excel atau jika sebelumnya belum terisi
-                    if (! empty($rawGender) || empty($existing['jenis_kelamin'])) {
-                        $updateData['jenis_kelamin'] = $gender;
-                    }
-                    $this->siswaModel->update($existing['id'], $updateData);
+                    $this->siswaModel->update($existing['id'], $payload);
+                    $siswaId = (int)$existing['id'];
                     $updated++;
                 } else {
-                    $this->siswaModel->insert([
-                        'nisn'          => $nisn,
-                        'nama_siswa'    => $namaSiswa,
-                        'kelas_id'      => $kelasId,
-                        'jenis_kelamin' => $gender,
-                        'status'        => 'Aktif',
-                    ]);
+                    $siswaId = (int)$this->siswaModel->insert($payload);
                     $imported++;
                 }
 
-                // Otomatis buat/sinkronkan akun login Murid (Username & Password: NISN)
-                $existingUser = $this->userModel->where('username', $nisn)->first();
-                if ($existingUser) {
-                    $this->userModel->update($existingUser['id'], [
-                        'password_hash'  => password_hash($nisn, PASSWORD_BCRYPT),
-                        'role'           => 'pj_kelas',
-                        'ref_id'         => $kelasId,
-                        'is_first_login' => 0,
-                    ]);
-                } else {
-                    $this->userModel->insert([
-                        'username'       => $nisn,
-                        'password_hash'  => password_hash($nisn, PASSWORD_BCRYPT),
-                        'role'           => 'pj_kelas',
-                        'is_first_login' => 0,
-                        'ref_id'         => $kelasId,
-                    ]);
+                // Sinkronkan ke rombel_siswa
+                try {
+                    $rombelModel->syncSiswaRombel($siswaId, $kelasId, null, $statusVal === 'Nonaktif' ? 'Mutasi' : 'Aktif');
+                } catch (\Throwable $e) {
+                    // Abaikan jika tabel belum dimigrasi
+                }
+
+                // Sinkronkan akun login Murid (prioritas NIS, fallback NISN)
+                $loginKey = $payload['nis'] ?: $payload['nisn'];
+                if (! empty($loginKey)) {
+                    $existingUser = $this->userModel->where('username', $loginKey)->first();
+                    if ($existingUser) {
+                        $this->userModel->update($existingUser['id'], [
+                            'ref_id' => $kelasId,
+                        ]);
+                    } else {
+                        $this->userModel->insert([
+                            'username'       => $loginKey,
+                            'password_hash'  => password_hash($loginKey, PASSWORD_BCRYPT),
+                            'role'           => 'murid',
+                            'is_first_login' => 0,
+                            'ref_id'         => $kelasId,
+                        ]);
+                    }
                 }
             }
 

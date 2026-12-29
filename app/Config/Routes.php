@@ -42,6 +42,7 @@ $routes->group('admin', ['filter' => ['auth', 'role:admin']], static function ($
     $routes->post('siswa/toggle-status/(:num)', 'AdminController::toggleStatusSiswa/$1');
     $routes->get('siswa/hapus/(:num)', 'AdminController::hapusSiswa/$1');
     $routes->get('siswa/download-template', 'AdminController::downloadTemplateSiswa');
+    $routes->get('siswa/export-excel', 'AdminController::exportMasterSiswaExcel');
     $routes->post('siswa/import', 'AdminController::importSiswa');
     $routes->post('siswa/auto-detect-gender', 'AdminController::autoDetectGender');
     $routes->post('siswa/simpan-gender-batch', 'AdminController::simpanGenderBatch');
@@ -173,6 +174,7 @@ $routes->group('walas', ['filter' => ['auth', 'role:walas', 'force_change_pwd']]
 
     // Manajemen Siswa Kelas (Tambah, Edit, Aktif / Nonaktifkan)
     $routes->get('siswa', 'WalasController::siswa');
+    $routes->get('siswa/export-excel', 'WalasController::exportSiswaKelasExcel');
     $routes->post('siswa/simpan', 'WalasController::simpanSiswa');
     $routes->post('siswa/toggle-status/(:num)', 'WalasController::toggleStatusSiswa/$1');
     $routes->post('siswa/nonaktifkan', 'WalasController::nonaktifkanSiswa');

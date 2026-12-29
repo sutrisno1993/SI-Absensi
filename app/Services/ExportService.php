@@ -1493,6 +1493,93 @@ class ExportService
     }
 
     /**
+     * Export Data Master Siswa (Mendukung filter kelas & status; NIS & NISN eksplisit STRING agar 0 di depan aman)
+     */
+    public function exportMasterSiswa(array $siswaList, string $labelFilter = 'Semua Kelas'): void
+    {
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Data Siswa');
+
+        // Header Dokumen
+        $sheet->setCellValue('A1', 'SISTEM INFORMASI PRESENSI & LMS (SI-ABSEN)');
+        $sheet->setCellValue('A2', 'DATA MASTER SISWA — ' . strtoupper($labelFilter));
+        $sheet->setCellValue('A3', 'Diekspor pada: ' . date('d F Y, H:i') . ' WIB | Total: ' . count($siswaList) . ' Siswa');
+
+        $sheet->mergeCells('A1:L1');
+        $sheet->mergeCells('A2:L2');
+        $sheet->mergeCells('A3:L3');
+
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('064E3B'));
+        $sheet->getStyle('A2')->getFont()->setBold(true)->setSize(11)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('047857'));
+        $sheet->getStyle('A3')->getFont()->setSize(9)->setItalic(true)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('64748B'));
+
+        // Table Header
+        $headers = [
+            'No',
+            'Nama Kelas',
+            'NIS',
+            'NISN',
+            'Nama Lengkap Siswa',
+            'L/P',
+            'Tahun Masuk',
+            'Status',
+            'Email',
+            'No. HP Siswa',
+            'Nama Orang Tua',
+            'No. WA Ortu',
+        ];
+        $col = 'A';
+        foreach ($headers as $h) {
+            $sheet->setCellValue($col . '5', $h);
+            $col++;
+        }
+
+        $sheet->getStyle('A5:L5')->applyFromArray([
+            'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '065F46']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(5)->setRowHeight(26);
+
+        $row = 6;
+        foreach ($siswaList as $idx => $s) {
+            $sheet->setCellValue('A' . $row, $idx + 1);
+            $sheet->setCellValue('B' . $row, $s['nama_kelas'] ?? '-');
+            $sheet->setCellValueExplicit('C' . $row, (string) ($s['nis'] ?? ''), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('D' . $row, (string) ($s['nisn'] ?? ''), DataType::TYPE_STRING);
+            $sheet->setCellValue('E' . $row, $s['nama_siswa'] ?? '');
+            $sheet->setCellValue('F' . $row, $s['jenis_kelamin'] ?? 'L');
+            $sheet->setCellValue('G' . $row, $s['tahun_masuk'] ?? '');
+            $sheet->setCellValue('H' . $row, $s['status'] ?? 'Aktif');
+            $sheet->setCellValue('I' . $row, $s['email'] ?? '');
+            $sheet->setCellValueExplicit('J' . $row, (string) ($s['no_hp_siswa'] ?? ''), DataType::TYPE_STRING);
+            $sheet->setCellValue('K' . $row, $s['nama_ortu'] ?? '');
+            $sheet->setCellValueExplicit('L' . $row, (string) ($s['no_wa_ortu'] ?? ''), DataType::TYPE_STRING);
+
+            if ($row % 2 === 1) {
+                $sheet->getStyle("A{$row}:L{$row}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F8FAFC');
+            }
+            $sheet->getStyle("A{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("F{$row}:H{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $row++;
+        }
+
+        if ($row > 6) {
+            $sheet->getStyle('A5:L' . ($row - 1))->applyFromArray([
+                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']]],
+            ]);
+        }
+
+        foreach (range('A', 'L') as $c) {
+            $sheet->getColumnDimension($c)->setAutoSize(true);
+        }
+
+        $safeLabel = preg_replace('/[^A-Za-z0-9_-]+/', '_', $labelFilter);
+        $this->outputFile($spreadsheet, 'Data_Siswa_' . trim($safeLabel, '_') . '_' . date('Ymd_His') . '.xlsx');
+    }
+
+    /**
      * Stream File Spreadsheet ke Browser
      */
     protected function outputFile(Spreadsheet $spreadsheet, string $fileName): void

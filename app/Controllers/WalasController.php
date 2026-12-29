@@ -892,6 +892,25 @@ class WalasController extends BaseController
     }
 
     /**
+     * Export Data Siswa Kelas Binaan ke Excel (.xlsx)
+     */
+    public function exportSiswaKelasExcel()
+    {
+        $walasId = (int)$this->session->get('ref_id');
+        $kelas   = $this->kelasModel->getKelasByWalas($walasId);
+
+        if (! $kelas) {
+            return redirect()->to('/walas')->with('error', 'Anda tidak memiliki kelas ampu.');
+        }
+
+        $status    = $this->request->getGet('status');
+        $siswaList = $this->siswaModel->getSiswaWithKelas((int) $kelas['id'], $status);
+        $label     = $kelas['nama_kelas'] . (! empty($status) ? ' - ' . $status : '');
+
+        $this->exportService->exportMasterSiswa($siswaList, $label);
+    }
+
+    /**
      * Toggle Cepat Status Siswa (Aktif <-> Nonaktif) oleh Wali Kelas
      * Siswa yang di-nonaktifkan tidak akan dimunculkan di daftar presensi siswa/kelas
      */
